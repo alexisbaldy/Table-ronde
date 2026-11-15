@@ -1,4 +1,4 @@
-# Table ronde — jeux P2P entre amis (Phase 5 : échecs)
+# Table ronde — jeux P2P entre amis (Phase 5 : échecs avec modes de jeu)
 
 ## Lancer (Windows)
 1. Installer Node.js LTS : https://nodejs.org
@@ -36,7 +36,9 @@
 - **Les deux joueurs appliquent les règles** (chess.js) : un coup illégal reçu du réseau est ignoré et la position est resynchronisée. L'hôte (celui qui invite) tranche en cas de désaccord.
 - Échec et mat, pat, triple répétition, matériel insuffisant, règle des 50 coups, nulle par accord, abandon, revanche (couleurs inversées), historique des coups.
 - **Reprise** : la partie est sauvegardée après chaque coup. Si vous quittez, elle apparaît dans « Parties en cours » (Accueil) ; « Reprendre » invite l'ami à la continuer. Historique des parties terminées dans la page Jeux.
-- Inviter : depuis la page Jeux (amis connectés) ou la page Amis.
+- **Modes** : Classique (sans limite), Bullet 1 min, Blitz 3 min / 3+2 / 5 min, Rapide 10 min / 15+10, Longue durée 30 min. Ajouter un mode = une ligne dans `js/games/registry.js`.
+- **Pendules** : chaque joueur compte son propre temps ; le temps annoncé par l'adversaire est borné (marge 2 s) ; victoire au temps réclamée seulement si l'adversaire le confirme ; pendules figées si l'ami quitte, sauvegardées pour la reprise. Les 2 premiers coups ne sont pas chronométrés.
+- **Inviter** : bouton « Inviter » sur un ami connecté (page Amis), puis choix du jeu et du mode ; ou depuis la page Jeux (choisir le mode, puis l'ami).
 - Tests : `node tests/board.test.mjs` (plateau et clics).
 
 ## iPad / iPhone

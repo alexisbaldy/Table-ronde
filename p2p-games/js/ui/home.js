@@ -1,6 +1,6 @@
 import { esc } from './util.js';
 import { badge } from '../core/identity.js';
-import { GAMES } from '../games/registry.js';
+import { GAMES, getMode } from '../games/registry.js';
 import { getAll } from '../core/db.js';
 import * as S from '../social/social.js';
 export const live = 'full';
@@ -8,7 +8,7 @@ export async function render({ me }) {
   const active = (await getAll('games')).filter(r => r.id.startsWith('active:') && S.social.state[r.fp]?.status === 'friend');
   const b = badge(me.fp), fr = S.friendsOf('friend'), online = fr.filter(f => S.presenceOf(f.fp).status === 'online').length, pin = S.friendsOf('pending_in').length;
   const inv = S.social.invites.map(i => { const f = S.social.state[i.fp], g = GAMES.find(x => x.id === i.game); if (!f || !g) return '';
-    return `<div class="row panel"><span class="dot" style="background:${badge(f.fp).color}"></span><span style="flex:1"><strong>${esc(S.friendName(f))}</strong> ${i.resume ? 'veut reprendre votre partie d\'' : 't\'invite à jouer aux '}${esc(g.name)}</span><button class="primary" data-a="y" data-id="${esc(i.id)}">Accepter</button><button data-a="n" data-id="${esc(i.id)}">Refuser</button></div>`; }).join('');
+    return `<div class="row panel"><span class="dot" style="background:${badge(f.fp).color}"></span><span style="flex:1"><strong>${esc(S.friendName(f))}</strong> ${i.resume ? 'veut reprendre votre partie d\'' : 't\'invite à jouer aux '}${esc(g.name)} <span class="tag">${esc(getMode(g.id, i.mode).label)}</span></span><button class="primary" data-a="y" data-id="${esc(i.id)}">Accepter</button><button data-a="n" data-id="${esc(i.id)}">Refuser</button></div>`; }).join('');
   return `<h1>Salut, ${esc(me.name)}</h1>
   <p class="muted"><span class="dot" style="display:inline-block;background:${b.color}"></span> Ton identité : ${esc(me.name)} · ${b.tag}</p>
   <div class="stats"><div><strong>${online}</strong><span class="muted">amis connectés</span></div><div><strong>${fr.length}</strong><span class="muted">amis</span></div></div>

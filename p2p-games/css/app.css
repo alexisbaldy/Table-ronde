@@ -88,3 +88,17 @@ main:has(.chessgrid){max-width:1120px}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 nav a,button{min-height:44px}
 input{font-size:16px}
+
+/* --- Plateau : 64 cases STRICTEMENT identiques, quel que soit le glyphe ou la police --- */
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;aspect-ratio:1/1;container-type:inline-size}
+.sq{min-width:0;min-height:0;width:100%;height:100%;overflow:hidden;font-size:clamp(1.4rem,calc(100cqw / 8 * .72),4.2rem);line-height:1}
+.sq .p{display:block;line-height:1;height:1em;width:1em;text-align:center}
+.promo button{min-height:0}
+/* --- Pendules et modes --- */
+.clock{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;font-size:1.25rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.1rem .6rem}
+.clock.low{color:var(--bad);border-color:var(--bad)}
+.pl.turn .clock{border-color:var(--accent)}
+.modes{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0}
+.mode{border-radius:99px;padding:.45rem .95rem;font-size:.92rem}
+.mode.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.modegroup{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:.9rem 0 .2rem}

@@ -6,9 +6,9 @@ import { Channel } from '../net/channel.js';
 import { getPrefs } from '../core/identity.js';
 import { getAll, put, remove, kvGet, kvSet } from '../core/db.js';
 import * as L from './logic.js';
-import { GAMES } from '../games/registry.js';
+import { GAMES, getMode } from '../games/registry.js';
 
-export const social = { me: null, state: {}, presence: {}, remote: {}, invites: [], outgoing: {}, game: null, search: null, outbox: [], subs: new Set(), toasts: new Set() };
+export const social = { me: null, state: {}, presence: {}, remote: {}, invites: [], outgoing: {}, game: null, invitePick: null, gameMode: 'untimed', search: null, outbox: [], subs: new Set(), toasts: new Set() };
 const pairs = new Map(), attempts = new Map();
 let timer = null, inboxLease = null, inboxOff = null, searchLease = null, searchOff = null, searchTimer = null, searchToken = 0;
 
@@ -90,16 +90,16 @@ async function onPairMessage(fp, ev) {
   if (ev.type === 'status') { social.remote[fp] = { playing: !!d.playing }; return emit(); }
   if (ev.type === 'game_invite' && typeof d.id === 'string' && GAMES.some(g => g.id === d.game && g.invitable)) {
     if (social.invites.some(i => i.id === d.id)) return;
-    social.invites.push({ id: d.id, fp, game: d.game, resume: typeof d.resume === 'string' && d.resume.length < 80 ? d.resume : undefined, at: Date.now() });
+    social.invites.push({ id: d.id, fp, game: d.game, mode: (getMode(d.game, d.mode, true) || getMode(d.game)).id, resume: typeof d.resume === 'string' && d.resume.length < 80 ? d.resume : undefined, at: Date.now() });
     setTimeout(() => { social.invites = social.invites.filter(i => i.id !== d.id); emit(); }, 120000);
-    say(`${friendName(f)} t'invite à jouer aux ${GAMES.find(g => g.id === d.game).name}`); return emit();
+    say(`${friendName(f)} t'invite : ${GAMES.find(g => g.id === d.game).name}, ${(getMode(d.game, d.mode, true) || getMode(d.game)).label}`); return emit();
   }
   if (ev.type === 'invite_reply' && social.outgoing[d.id]) {
     const o = social.outgoing[d.id]; delete social.outgoing[d.id];
-    if (d.accept) startGame({ id: o.resume || d.id, fp, game: o.game, host: true, resume: !!o.resume }); else { say(`${friendName(f)} a refusé l'invitation`); emit(); }
+    if (d.accept) startGame({ id: o.resume || d.id, fp, game: o.game, mode: o.mode, host: true, resume: !!o.resume }); else { say(`${friendName(f)} a refusé l'invitation`); emit(); }
     return;
   }
-  if (ev.type === 'game_leave' && social.game && social.game.id === d.id) { social.game.ended = true; say(`${friendName(f)} a quitté la partie`); return emit(); }
+  if (ev.type === 'game_leave' && social.game && social.game.id === d.id) { social.game.ended = true; social.onOpponentLeft && social.onOpponentLeft(social.game); say(`${friendName(f)} a quitté la partie`); return emit(); }
   if (ev.type === 'game' && social.onGameMessage) social.onGameMessage(fp, d);
 }
 export function pairChannel(fp) { return pairs.get(fp); }
@@ -108,13 +108,13 @@ export function pairChannel(fp) { return pairs.get(fp); }
 export async function inviteFriend(fp, game, extra = {}) {
   const ch = pairs.get(fp), f = social.state[fp];
   if (!ch || presenceOf(fp).status !== 'online') return say(`${f ? friendName(f) : 'Cet ami'} n'est pas connecté.`);
-  const id = rid(); social.outgoing[id] = { fp, game, resume: extra.resume }; setTimeout(() => delete social.outgoing[id], 120000);
-  await ch.send('game_invite', { id, game, resume: extra.resume }); say(`Invitation envoyée à ${friendName(f)}`);
+  const id = rid(); const mode = (getMode(game, extra.mode, true) || getMode(game) || {}).id; social.outgoing[id] = { fp, game, mode, resume: extra.resume }; setTimeout(() => delete social.outgoing[id], 120000);
+  await ch.send('game_invite', { id, game, mode, resume: extra.resume }); say(`Invitation envoyée à ${friendName(f)}`);
 }
 export async function replyInvite(id, accept) {
   const inv = social.invites.find(i => i.id === id); if (!inv) return;
   social.invites = social.invites.filter(i => i.id !== id);
-  if (accept) startGame({ id: inv.resume || id, fp: inv.fp, game: inv.game, host: false, resume: !!inv.resume }); else emit();   // la session existe avant que l'hôte écrive
+  if (accept) startGame({ id: inv.resume || id, fp: inv.fp, game: inv.game, mode: inv.mode, host: false, resume: !!inv.resume }); else emit();   // la session existe avant que l'hôte écrive
   const ch = pairs.get(inv.fp); if (ch) await ch.send('invite_reply', { id, accept });
 }
 function startGame(g) { social.game = g; broadcastStatus(); social.onGameStart && social.onGameStart(g); location.hash = '#/game'; emit(); }
