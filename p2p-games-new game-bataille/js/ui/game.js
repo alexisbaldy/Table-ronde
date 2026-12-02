@@ -4,7 +4,10 @@ import { GAMES, getMode } from '../games/registry.js';
 import * as S from '../social/social.js';
 import { getSession, resultText } from '../games/chess/session.js';
 import { boardHtml, bindBoard } from '../games/chess/board.js';
+import { getBataille } from '../games/bataille/platform.js';
 export const live = 'full';
+// Tant que Champ de bataille est affiché, la page n'est jamais redessinée (le canvas et le plein écran y survivraient mal).
+export const frozen = () => { const g = S.social.game, b = g && g.game === 'bataille' && getBataille(g.id); return !!(b && b.el.isConnected); };
 
 const dotC = p => p === 'online' ? '#6fd3a0' : p === 'unstable' ? '#f0b35a' : '#ff7b7b';
 function movesHtml(s) {
@@ -20,6 +23,7 @@ function player(name, fp, color, mine, turn, extra, clock) {
 export function render({ me }) {
   const g = S.social.game;
   if (!g) return `<h1>Aucune partie en cours</h1><div class="empty">Invite un ami connecté depuis la page Amis ou la bibliothèque de jeux.</div><p><a href="#/games"><button class="primary">Bibliothèque de jeux</button></a></p>`;
+  if (g.game === 'bataille') return getBataille(g.id) ? '<div class="btwrap"><div class="btmount" id="btmount"></div></div>' : '<h1>Champ de bataille</h1><div class="empty">Démarrage…</div>';
   const s = getSession(g.id), def = GAMES.find(x => x.id === g.game), f = S.social.state[g.fp] || { name: '?', fp: g.fp }, p = S.presenceOf(g.fp);
   if (!s) return `<h1>${esc(def ? def.name : g.game)}</h1><div class="empty">Ce jeu n'est pas encore disponible.</div><button id="leave">Quitter</button>`;
   if (!s.whiteFp) return `<h1>Échecs</h1><div class="empty">Connexion avec ${esc(S.friendName(f))}… la partie démarre dans un instant.</div><button id="leave">Quitter</button>`;
@@ -50,7 +54,9 @@ export function render({ me }) {
   </div></div>`;
 }
 export function bind(root, ctx) {
-  const g = S.social.game, s = g && getSession(g.id);
+  const g = S.social.game;
+  if (g && g.game === 'bataille') { const b = getBataille(g.id), m = root.querySelector('#btmount'); if (b && m) m.appendChild(b.el); return; }
+  const s = g && getSession(g.id);
   root.querySelector('#leave') && (root.querySelector('#leave').onclick = async () => {
     if (s && s.status === 'playing' && !confirm('Quitter la partie ? Elle sera sauvegardée : vous pourrez la reprendre plus tard.')) return;
     await S.leaveGame(); ctx.navigate('/');

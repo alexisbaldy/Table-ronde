@@ -1,4 +1,4 @@
-# Table ronde — jeux P2P entre amis (Phase 5 : échecs avec modes de jeu)
+# Table ronde — jeux P2P entre amis (échecs + Champ de bataille)
 
 ## Lancer (Windows)
 1. Installer Node.js LTS : https://nodejs.org
@@ -40,6 +40,14 @@
 - **Pendules** : chaque joueur compte son propre temps ; le temps annoncé par l'adversaire est borné (marge 2 s) ; victoire au temps réclamée seulement si l'adversaire le confirme ; pendules figées si l'ami quitte, sauvegardées pour la reprise. Les 2 premiers coups ne sont pas chronométrés.
 - **Inviter** : bouton « Inviter » sur un ami connecté (page Amis), puis choix du jeu et du mode ; ou depuis la page Jeux (choisir le mode, puis l'ami).
 - Tests : `node tests/board.test.mjs` (plateau et clics).
+
+## Champ de bataille (stratégie : placer ses troupes, la bataille se joue seule)
+- Code du jeu : `js/games/bataille/` (13 fichiers du jeu + `platform.js`, l'adaptateur qui le branche sur la plateforme). Inscrit dans `js/games/registry.js`.
+- **Solo** : Jeux → « Jouer seul » (campagne de 40 batailles, mode libre contre des bots). **À deux** : inviter un ami (contre lui, ou à ses côtés contre des bots). La plateforme ne gère que des paires d'amis : pas de parties à 3 ou 4.
+- Le combat est recalculé à l'identique chez les deux joueurs : seuls des ordres et un journal circulent (messages signés, type `game`, `kind: 'bat'`). L'invitant est l'hôte.
+- **Reprise** : partie sauvegardée (IndexedDB, `active:<id>`), listée dans « Parties en cours » ; la progression de la campagne est dans `kv` (`bataille:campagne`).
+- Tant que la page du jeu est affichée elle n'est jamais redessinée ; quitter la page ne coupe pas la partie (revenir via « Quitter » puis la liste, ou le bouton Quitter du jeu pour la terminer).
+- Protocole : réception et envoi des messages désormais sérialisés (une signature lente ne fait plus rejeter un message suivant).
 
 ## iPad / iPhone
 Voir `GUIDE-IPAD.md` (mise en ligne gratuite + installation sur l'écran d'accueil).

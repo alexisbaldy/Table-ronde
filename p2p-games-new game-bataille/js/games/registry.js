@@ -13,6 +13,12 @@ export const GAMES = [
       { id: 'rapid1510', group: 'Rapide', label: 'Rapide 15 min + 10 s', base: 900, inc: 10 },
       { id: 'long30', group: 'Longue durée', label: 'Longue durée 30 min', base: 1800, inc: 0 },
     ] },
+  { id: 'bataille', name: 'Champ de bataille', icon: '⚔', players: '1 à 2 joueurs', available: true, invitable: true, solo: true,
+    description: 'Achetez vos troupes, placez-les, puis regardez la bataille. Campagne en solo, mode libre contre des bots, ou en ligne avec un ami (contre lui ou à ses côtés).',
+    modes: [
+      { id: 'duel', group: 'Mode', label: 'Joueurs contre joueurs' },
+      { id: 'coop', group: 'Mode', label: 'Alliés contre bots' },
+    ] },
 ];
 export const gameById = id => GAMES.find(g => g.id === id);
 // Renvoie le mode demandé, sinon le premier (par défaut) ; avec strict=true : null si inconnu.

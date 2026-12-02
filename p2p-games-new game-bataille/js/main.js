@@ -42,7 +42,7 @@ social.subs.add(() => {
     const main = document.getElementById('main'); if (!main) return;
     const cur = main.dataset.route, view = ROUTES[cur];
     document.getElementById('links').innerHTML = navHtml(cur);
-    if (view && view.live === 'full') show();                                                // pages sans saisie : on redessine
+    if (view && view.live === 'full' && !(view.frozen && view.frozen())) show();                                                // pages sans saisie : on redessine
     else if (cur === '/friends') { const l = main.querySelector('#live'); if (l) l.innerHTML = friends.renderLive(); }   // la saisie n'est jamais écrasée
   }, 120);
 });

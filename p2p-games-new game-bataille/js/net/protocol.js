@@ -17,7 +17,10 @@ export class Session {
   start() { this.send(JSON.stringify({ k: 'hello', pub: this.me.pubRaw, name: this.me.name, nonce: this.nonce })); }
   reject(reason, code = null) { if (this.state === 'rejected') return; this.state = 'rejected'; this.onReject && this.onReject(reason, code); }
 
-  async receive(raw) {
+  // Les messages sont traités un par un, dans l'ordre d'arrivée : sinon deux vérifications de signature
+  // qui se terminent dans le désordre feraient rejeter un message valide (« hors séquence »).
+  receive(raw) { return this.q = (this.q || Promise.resolve()).then(() => this.#receive(raw)); }
+  async #receive(raw) {
     if (this.state === 'rejected') return;
     let m; try { m = JSON.parse(raw); } catch { return this.reject('message illisible'); }
     try {
@@ -49,7 +52,9 @@ export class Session {
     if (Math.abs(Date.now() - b.ts) > MAX_SKEW) return this.reject('horodatage aberrant');
     this.seqIn = b.seq; this.onMessage && this.onMessage(b.type, b.data, b);
   }
-  async sendMsg(type, data) {
+  // Envois sérialisés aussi : le numéro de séquence suit l'ordre réel d'émission.
+  sendMsg(type, data) { return this.o = (this.o || Promise.resolve()).catch(() => {}).then(() => this.#sendMsg(type, data)); }
+  async #sendMsg(type, data) {
     if (this.state !== 'verified') throw new Error('session non vérifiée');
     const body = JSON.stringify({ type, data, seq: ++this.seqOut, ts: Date.now() });
     this.send(JSON.stringify({ k: 'msg', body, sig: await sign(this.me.privateKey, body) }));

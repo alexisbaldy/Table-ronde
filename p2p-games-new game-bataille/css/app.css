@@ -102,3 +102,10 @@ input{font-size:16px}
 .mode{border-radius:99px;padding:.45rem .95rem;font-size:.92rem}
 .mode.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .modegroup{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:.9rem 0 .2rem}
+
+/* Champ de bataille : le jeu occupe toute la zone de contenu */
+.shell:has(.btwrap){height:100vh;height:100dvh;min-height:0;overflow:hidden}
+@media(max-width:720px){.shell:has(.btwrap){grid-template-rows:auto minmax(0,1fr)}}
+main:has(.btwrap){max-width:none;padding:0;min-height:0;display:flex;flex-direction:column}
+.btwrap{flex:1;min-height:0;display:flex}
+.btmount{position:relative;flex:1;min-height:0;min-width:0}

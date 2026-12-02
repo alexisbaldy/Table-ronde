@@ -117,6 +117,11 @@ export async function replyInvite(id, accept) {
   if (accept) startGame({ id: inv.resume || id, fp: inv.fp, game: inv.game, mode: inv.mode, host: false, resume: !!inv.resume }); else emit();   // la session existe avant que l'hôte écrive
   const ch = pairs.get(inv.fp); if (ch) await ch.send('invite_reply', { id, accept });
 }
+export function startSolo(game, extra = {}) {            // partie sans ami (jeux qui le permettent)
+  const def = GAMES.find(x => x.id === game); if (!def || !def.solo) return;
+  if (social.game) return say('Une partie est déjà en cours : quitte-la d\'abord.');
+  startGame({ id: extra.resume || game + '-solo', fp: null, game, mode: (getMode(game, extra.mode, true) || getMode(game)).id, host: true, solo: true, resume: !!extra.resume });
+}
 function startGame(g) { social.game = g; broadcastStatus(); social.onGameStart && social.onGameStart(g); location.hash = '#/game'; emit(); }
 export async function leaveGame() {
   const g = social.game; if (!g) return;
