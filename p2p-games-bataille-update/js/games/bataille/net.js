@@ -7,8 +7,9 @@
 // Le solo est simplement un hôte sans autre joueur : même code, aucun message envoyé.
 
 import { BUDGETS, DIFFICULTIES, MAP_TYPES } from './rules.js';
-import {
-  createMatch, applyAction, checkAction, replay, cloneMatch, packUnits, forceStart, stepBattle, stateHash,
+import { MAX_START,
+  createMatch, applyAction, checkAction, replay, cloneMatch, packUnits, forceStart, stepBattle, stateHash, teamTotals,
+  defBase,
 } from './sim.js';
 
 export const PROTO = 1;
@@ -16,6 +17,8 @@ const FLUSH_MS = 50;          // au plus 20 messages par seconde et par joueur
 const CHUNK = 12000;          // morceaux d'environ 12 Ko
 const MAX_MSG = 15000;        // marge sous la limite de 16 Ko
 const HASH_EVERY = 40;        // empreinte du combat toutes les 2 secondes
+const TICK_EVERY = 5;
+const CATCHUP_MAX = 100;       // au-delà de 5 s de retard, le client saute directement au présent         // position de l'hôte dans le combat, 4 fois par seconde
 const RATE_MAX = 25;          // messages reçus par seconde au-delà desquels on ignore un joueur
 const RESEND_MS = 3000;
 const HELLO_MS = 2500;
@@ -89,7 +92,7 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
     match = createMatch({ ...base, humans });
     lastHashTick = -1;
     pushAll({ k: 'new', params: match.params });
-    if (keepArmy && prev) {
+    if (keepArmy && prev && !match.def) {
       prev.params.humans.forEach((h, pp) => {
         const p = humanIndex(h.id);
         if (p < 0) return;
@@ -118,7 +121,7 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
       else if (fp === fromFp) push(fp, { k: 'ack', n });
     }
     if (r.entry.a === 'ready' || r.entry.a === 'gone' || r.entry.a === 'place' || r.entry.a === 'remove' || r.entry.a === 'clear' || r.entry.a === 'order') {
-      pushAll({ k: 'ready', r: match.ready.slice() });
+      pushAll(readyItem());
     }
     if (wasPlacement && match.phase === 'battle') {
       // Liste découpée en morceaux (c: true = la suite arrive) pour rester sous la taille maximale d'un message.
@@ -130,7 +133,8 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
         cur.push(row); size += len + 1;
       }
       parts.push(cur);
-      parts.forEach((u, i) => pushAll(i < parts.length - 1 ? { k: 'start', u, c: true } : { k: 'start', u }));
+      // Défense : la dernière partie porte aussi l'état du royaume (vague, château, crédits) au début de la vague.
+      parts.forEach((u, i) => pushAll(i < parts.length - 1 ? { k: 'start', u, c: true } : match.def ? { k: 'start', u, b: match.startState.b } : { k: 'start', u }));
       ev.emit('start');
     }
     ev.emit('change'); scheduleSave();
@@ -149,13 +153,23 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
     if (!match || match.phase !== 'battle') return;
     stepBattle(match);
     ev.emit('events', match.battle.events);
-    const t = match.battle.tick;
-    if (t % HASH_EVERY === 0 || match.phase === 'result') {
-      pushAll({ k: 'h', t, h: stateHash(match) });
+    const t = match.battle.tick, w = match.battle.wave;
+    const waveOver = match.phase === 'placement';      // défense : vague repoussée, retour à la préparation
+    if (t % HASH_EVERY === 0 || match.phase === 'result' || waveOver) {
+      pushAll(w ? { k: 'h', t, h: stateHash(match), w } : { k: 'h', t, h: stateHash(match) });
       lastHashTick = t;
-    }
+    } else if (t % TICK_EVERY === 0) pushAll(w ? { k: 't', t, w } : { k: 't', t });   // où en est l'hôte : les clients avancent au même pas
+    if (waveOver) { pushAll(readyItem()); ev.emit('wave'); ev.emit('change'); scheduleSave(); return; }
     if (match.phase === 'result') { ev.emit('result'); scheduleSave(); }
     else if (t % 100 === 0) scheduleSave();       // sauvegarde régulière pendant la bataille
+  }
+
+  // Qui est prêt, et en duel les totaux de chaque camp (nombre de troupes et crédits dépensés) : le client ne voit pas
+  // les placements adverses, mais il peut afficher combien l'adversaire a posé. Jamais les positions.
+  function readyItem() {
+    const it = { k: 'ready', r: match.ready.slice() };
+    if (match.params.mode === 'duel') it.c = teamTotals(match).flat();
+    return it;
   }
 
   // ---------- Instantané (arrivée, reconnexion, désynchronisation) ----------
@@ -165,8 +179,10 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
     if (!match) return { ...base, phase: 'lobby' };
     if (match.phase === 'placement') {
       return { ...base, phase: 'placement', params: match.params,
-        journal: match.journal.filter(e => visibleTo(fp, e)), ready: match.ready.slice() };
+        journal: match.journal.filter(e => visibleTo(fp, e)), ready: match.ready.slice(),
+        c: match.params.mode === 'duel' ? teamTotals(match).flat() : undefined, base: match.def ? match.base : undefined };
     }
+    if (match.def) return { ...base, phase: match.phase, params: match.params, units: match.startState.u, base: match.startState.b, tick: match.battle.tick };
     return { ...base, phase: match.phase, params: match.params, units: packUnits(match.battle ? startUnits() : match.units),
       tick: match.battle ? match.battle.tick : 0 };
   }
@@ -267,7 +283,8 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
 
   function saveData() {
     if (!match) return { lobby: { ...lobby } };
-    if (match.phase === 'placement') return { lobby: { ...lobby }, params: match.params, journal: match.journal };
+    if (match.phase === 'placement') return { lobby: { ...lobby }, params: match.params, journal: match.journal, base: match.def ? match.base : undefined };
+    if (match.def) return { lobby: { ...lobby }, params: match.params, units: match.startState.u, base: match.startState.b, phase: match.phase, tick: match.battle.tick };
     return { lobby: { ...lobby }, params: match.params, units: packUnits(match.units), phase: match.phase,
       tick: match.battle ? match.battle.tick : 0 };
   }
@@ -287,14 +304,14 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
     if (!isObj(data.params)) return false;
     try {
       if (Array.isArray(data.journal)) {
-        match = replay(data.params, data.journal);
+        match = replay(data.params, data.journal, isObj(data.base) ? data.base : null);
         // Les joueurs qui ne sont plus là laissent leur armée telle quelle.
         match.params.humans.forEach((h, p) => {
           if (!ctx.players.some(q => q.fp === h.id) && match.phase === 'placement' && !match.ready[p]) apply(p, { a: 'gone' }, null, null, true);
         });
       } else if (Array.isArray(data.units)) {
         match = createMatch(data.params);
-        if (!forceStart(match, data.units)) throw new Error('troupes invalides');
+        if (!forceStart(match, data.units, isObj(data.base) ? data.base : null)) throw new Error('troupes invalides');
         // On recalcule le combat jusqu'au moment de la sauvegarde, puis il reprend en direct.
         const target = data.phase === 'result' ? Infinity : Math.max(0, data.tick | 0);
         while (match.phase === 'battle' && match.battle.tick < target) stepBattle(match);
@@ -319,6 +336,7 @@ export function createHost(ctx, { now = () => Date.now() } = {}) {
     get myIndex() { return myIndex(); },
     get lobby() { return lobby; },
     get ready() { return match ? match.ready : []; },
+    get totals() { return match ? teamTotals(match) : null; },
     status,
     setLobby, newMatch, submit, step, update, restore, saveNow, end,
     check(a) { const p = myIndex(); return p < 0 ? 'Vous regardez la partie.' : checkAction(match, p, a); },
@@ -336,11 +354,15 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
   const me = ctx.me.fp;
   const hostFp = ctx.players[0].fp;
   let auth = null, view = null, lobby = null, ready = [];
+  let foeTotals = null;           // duel : totaux du camp adverse envoyés par l'hôte (les placements restent cachés)
+  // Totaux reçus : 4 entiers positifs [troupes, crédits] × 2 camps, sinon rien.
+  const readTotals = c => (Array.isArray(c) && c.length === 4 && c.every(v => Number.isInteger(v) && v >= 0 && v < 1e13) ? [[c[0], c[1]], [c[2], c[3]]] : null);
   let expected = -1, synced = false, lastHello = -Infinity, nextN = 0, lastFlush = 0, hostGone = false;
   let startAcc = [];              // début d'une liste « start » découpée en morceaux
   let pending = [];               // intentions envoyées, pas encore confirmées : { n, a, sent }
   let snap = null;                // { id, n, parts }
   const hashes = new Map();       // tick → empreinte locale, pour comparer avec l'hôte
+  const hostHashes = new Map();   // tick → empreinte de l'hôte pas encore atteinte ici
   let hostTick = 0;
 
   const myIndex = () => (auth ? auth.params.humans.findIndex(h => h.id === me) : -1);
@@ -367,10 +389,23 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
 
   function localStep(emitEvents = true) {
     stepBattle(auth);
-    hashes.set(auth.battle.tick, stateHash(auth));
-    if (hashes.size > 200) hashes.delete(hashes.keys().next().value);
+    const t = auth.battle.tick, waveOver = auth.phase === 'placement';
+    // L'empreinte ne se calcule qu'aux étapes où l'hôte envoie la sienne (pas à chaque étape).
+    if (t % HASH_EVERY === 0 || auth.phase === 'result' || waveOver) {
+      const h = stateHash(auth);
+      hashes.set(t, h);
+      if (hashes.size > 20) hashes.delete(hashes.keys().next().value);
+      if (hostHashes.has(t) && hostHashes.get(t) !== h) { hostHashes.clear(); ev.emit('notice', 'Resynchronisation avec l’hôte…'); requestSync(); }
+      hostHashes.delete(t);
+    }
     if (emitEvents) ev.emit('events', auth.battle.events);
     if (auth.phase === 'result') ev.emit('result');
+    if (waveOver) { pending = []; view = auth; ev.emit('wave'); ev.emit('change'); }
+  }
+  // Défense : l'hôte a fini la vague avant nous (il est déjà en préparation) : on termine la nôtre d'un coup.
+  function finishWave() {
+    let n = 0;
+    while (auth && auth.def && auth.phase === 'battle' && n++ < 20000) localStep(false);
   }
 
   // ---------- Éléments du flux de l'hôte ----------
@@ -380,11 +415,12 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
     switch (it.k) {
       case 'lobby': if (isObj(it.l)) lobby = it.l; ev.emit('change'); return true;
       case 'new':
-        auth = createMatch(it.params); pending = []; ready = auth.ready.slice(); hashes.clear(); hostTick = 0;
+        auth = createMatch(it.params); pending = []; ready = auth.ready.slice(); foeTotals = null; hashes.clear(); hostHashes.clear(); hostTick = 0;
         view = auth;
         ev.emit('new'); return true;
       case 'e': {
         if (!auth || !isObj(it.x)) return false;
+        finishWave();
         const { p, ...a } = it.x;
         const r = applyAction(auth, p, a, true);
         if (Number.isInteger(it.n)) pending = pending.filter(q => q.n > it.n);
@@ -395,23 +431,30 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
         if (Number.isInteger(it.n)) pending = pending.filter(q => q.n !== it.n);
         if (typeof it.err === 'string') ev.emit('notice', it.err.slice(0, 120));
         return true;
-      case 'ready': if (Array.isArray(it.r)) ready = it.r.map(Boolean); return true;
+      case 'ready': if (Array.isArray(it.r)) ready = it.r.map(Boolean); if (it.c !== undefined) foeTotals = readTotals(it.c); return true;
       case 'start':
         if (!auth || !Array.isArray(it.u)) return false;
-        if (it.c === true) { if (startAcc.length + it.u.length > 1000) return false; startAcc.push(...it.u); return true; }
+        if (it.c === true) { if (startAcc.length + it.u.length > MAX_START) return false; startAcc.push(...it.u); return true; }
         const list = startAcc.concat(it.u); startAcc = [];
+        if (auth.def && auth.phase === 'battle' && auth.battle.tick > 0) finishWave();
         if (auth.phase === 'placement' || auth.phase === 'battle' && auth.battle.tick === 0) {
-          if (!forceStart(auth, list)) return false;
-          pending = []; hashes.clear(); view = auth;
+          if (!forceStart(auth, list, auth.def && isObj(it.b) ? it.b : null)) return false;
+          pending = []; hashes.clear(); hostHashes.clear(); hostTick = 0; view = auth;
           ev.emit('start');
         }
         return true;
+      case 't':
       case 'h': {
         if (!auth || !auth.battle || !Number.isInteger(it.t)) return true;
+        // Défense : une empreinte d'une autre vague que la nôtre ne se compare pas.
+        if (auth.def && (it.w !== auth.battle.wave)) return true;
         hostTick = Math.max(hostTick, it.t);
-        if (auth.battle.tick < it.t) fastForward(it.t);
+        // Très en retard (onglet en veille, reconnexion) : on rattrape d'un coup. Sinon, step() rattrape en douceur.
+        if (auth.battle.tick < it.t - CATCHUP_MAX) fastForward(it.t - 4);
+        if (it.k === 't') return true;
         const mine = hashes.get(it.t);
-        if (mine !== undefined && mine !== it.h) { ev.emit('notice', 'Resynchronisation avec l’hôte…'); return false; }
+        if (mine !== undefined) { if (mine !== it.h) { ev.emit('notice', 'Resynchronisation avec l’hôte…'); return false; } }
+        else if (auth.battle.tick < it.t && Number.isInteger(it.h)) { hostHashes.set(it.t, it.h); if (hostHashes.size > 20) hostHashes.delete(hostHashes.keys().next().value); }
         return true;
       }
       case 'end': hostGone = true; ev.emit('hostLeft'); return true;
@@ -446,12 +489,12 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
     if (!isObj(s) || !Number.isInteger(s.s)) return;
     try {
       lobby = isObj(s.lobby) ? s.lobby : lobby;
-      hashes.clear();
+      hashes.clear(); hostHashes.clear();
       if (s.phase === 'lobby') auth = null;
-      else if (s.phase === 'placement') { auth = replay(s.params, s.journal); ready = Array.isArray(s.ready) ? s.ready.map(Boolean) : ready; }
+      else if (s.phase === 'placement') { auth = replay(s.params, s.journal, isObj(s.base) ? s.base : null); ready = Array.isArray(s.ready) ? s.ready.map(Boolean) : ready; foeTotals = readTotals(s.c); }
       else {
         auth = createMatch(s.params);
-        if (!forceStart(auth, s.units)) throw new Error('troupes invalides');
+        if (!forceStart(auth, s.units, isObj(s.base) ? s.base : null)) throw new Error('troupes invalides');
         fastForward(Math.max(0, s.tick | 0));
         if (s.phase === 'result') while (auth.phase === 'battle') localStep(false);
       }
@@ -512,6 +555,8 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
     // On ne prend pas plus d'une seconde d'avance sur l'hôte.
     if (hostTick && auth.battle.tick > hostTick + 20) return;
     localStep(true);
+    // Un peu en retard sur l'hôte : une étape de plus de temps en temps, pour le rejoindre sans saut visible.
+    if (auth.phase === 'battle' && hostTick - auth.battle.tick > 6 && auth.battle.tick % 2 === 0) localStep(true);
   }
 
   hello();
@@ -524,6 +569,13 @@ export function createClient(ctx, { now = () => Date.now() } = {}) {
     get myIndex() { return myIndex(); },
     get lobby() { return lobby; },
     get ready() { return ready; },
+    // Totaux de chaque camp. Le sien vient de ce qu'on voit (prédictions comprises) ; en duel, celui de l'adversaire vient de l'hôte.
+    get totals() {
+      if (!view) return null;
+      const t = teamTotals(view), p = myIndex();
+      if (view.params.mode === 'duel' && p >= 0) { const foe = 1 - view.players[p].team; t[foe] = foeTotals ? foeTotals[foe] : t[foe]; }
+      return t;
+    },
     get synced() { return synced; },
     get hostGone() { return hostGone; },
     get pendingCount() { return pending.length; },

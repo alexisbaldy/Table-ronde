@@ -13,7 +13,7 @@ export let ZONE_DEPTH = 12;               // zone de placement de chaque camp : 
 export let BATTLE_MAX_TICKS = 120 * TICK_RATE; // 2 minutes de bataille au maximum (6 sur une carte géante)
 export const GIANT_MAPS = ['geante', 'fleuve'];
 export const isGiant = type => GIANT_MAPS.includes(type);
-export const GIANT = { w: 250, h: 150, zone: 100, minutes: 6, budget: 3, maxUnits: 200 };
+export const GIANT = { w: 250, h: 150, zone: 100, minutes: 6, foe: 5 };
 export function setMapSize(type) {
   const g = isGiant(type);
   MAP_W = g ? GIANT.w : 32; MAP_H = g ? GIANT.h : 24; ZONE_DEPTH = g ? GIANT.zone : 12;
@@ -38,8 +38,8 @@ export const UNITS = {
     role: 'Anti-cavalerie', desc: 'Sa longue pique fait triple dégât aux cavaliers et arrête leurs charges.' },
   bouclier: { name: 'Bouclier', cost: 18, hp: 200, dmg: 9, range: 1500, cd: 25, speed: 30, armor: 25, noCharge: true,
     role: 'Mur', desc: 'Lent mais très solide : les flèches ne lui font presque rien et il brise les charges.' },
-  archer: { name: 'Archer', cost: 12, hp: 65, dmg: 14, range: 5000, cd: 28, speed: 45, ranged: true, proj: 'arrow',
-    role: 'Tir', desc: 'Tire de loin (5 cases). Fragile au contact. +1 case de portée sur une colline.' },
+  archer: { name: 'Archer', cost: 12, hp: 65, dmg: 14, range: 5000, cd: 36, speed: 45, ranged: true, proj: 'arrow', miss: 30,
+    role: 'Tir', desc: 'Tire de loin (5 cases), mais rate 30 % de ses flèches. Fragile au contact. +1 case de portée sur une colline.' },
   arbaletrier: { name: 'Arbalétrier', cost: 19, hp: 70, dmg: 30, range: 5500, cd: 60, speed: 38, ranged: true, proj: 'bolt',
     role: 'Perce-armure', desc: 'Tir lent mais puissant qui transperce boucliers et armures.' },
   cavalier: { name: 'Cavalier', cost: 14, hp: 170, dmg: 22, range: 1500, cd: 25, speed: 100, charge: 300, cavalry: true,
@@ -50,18 +50,57 @@ export const UNITS = {
     role: 'Soin', desc: 'Ne combat pas : soigne sans arrêt le soldat allié le plus blessé autour de lui.' },
   catapulte: { name: 'Catapulte', cost: 60, hp: 140, dmg: 34, range: 9000, minRange: 2500, cd: 100, speed: 18, ranged: true,
     proj: 'stone', splash: 1300, role: 'Siège', desc: 'Portée immense (9 cases), dégâts de zone, mais lente et sans défense de près.' },
-  tour: { name: 'Tour', cost: 38, hp: 520, dmg: 90, range: 7000, cd: 100, speed: 0, ranged: true, proj: 'arrow',
-    splash: 1300, armor: 100, role: 'Défense', desc: 'Immobile et très puissante (portée 7, dégâts de zone), mais recharge très lente : 6 s.' },
+  tour: { name: 'Tour', cost: 30, hp: 520, dmg: 14, range: 6500, cd: 36, speed: 0, ranged: true, proj: 'arrow', miss: 30,
+    armor: 100, role: 'Défense', desc: 'Tour de pierre très solide, avec un archer posté au sommet : il tire comme un archer, de plus loin (6,5 cases). Si la tour tombe, l’archer tombe avec elle.' },
+  roi: { name: 'Roi', cost: 95, hp: 320, dmg: 20, range: 1500, cd: 22, speed: 42, armor: 60, unique: true, king: true,
+    role: 'Commandement', desc: 'Un seul par armée. Il arrive avec son médecin royal, qui le suit partout et ne soigne que lui. Au début du combat, il choisit au hasard une de vos troupes (ni soigneur, ni tour, ni mur) : elle devient un héros entouré d’une aura dorée (vie, dégâts et cadence ×3). Si le roi meurt, le héros se déchaîne : dégâts et cadence encore ×3 (×9 en tout), mais il perd la moitié de sa vie.' },
+  // Ne se pose pas : il arrive avec le roi au début du combat.
+  medecin: { name: 'Médecin royal', cost: 0, hp: 110, dmg: 0, range: 2500, cd: 20, speed: 42, heal: 16, escort: true,
+    role: 'Soin du roi', desc: 'Suit le roi et ne soigne que lui. Si le roi tombe, il soigne les autres troupes.' },
+  // Défense du royaume : murs (immobiles, ne frappent pas ; l'ennemi les contourne s'il peut, sinon il les abat).
+  barricade: { name: 'Barricade', cost: 6, hp: 260, dmg: 0, range: 0, cd: 20, speed: 0, armor: 30, wall: true,
+    role: 'Mur', desc: 'Pieux et chariots renversés : bon marché, vite abattus. L’ennemi qui ne peut pas la contourner doit la détruire.' },
+  palissade: { name: 'Mur de bois', cost: 14, hp: 650, dmg: 0, range: 0, cd: 20, speed: 0, armor: 25, wall: true,
+    role: 'Mur', desc: 'Palissade de rondins. L’ennemi la contourne s’il le peut (2 ou 3 cases au plus), sinon il doit la détruire.' },
+  muraille: { name: 'Mur de pierre', cost: 30, hp: 1500, dmg: 0, range: 0, cd: 20, speed: 0, armor: 15, wall: true,
+    role: 'Mur', desc: 'Mur de pierre très solide, presque insensible aux flèches. Vos troupes le contournent toutes seules.' },
+  // Le château (défense du royaume) : ne se pose pas. Trois archers tirent depuis ses remparts.
+  chateau: { name: 'Château', cost: 0, hp: 6000, dmg: 16, range: 6500, cd: 12, speed: 0, ranged: true, proj: 'arrow', miss: 30, armor: 100, castle: true, fort: 40,
+    role: 'Château', desc: 'Le cœur du royaume. Trois archers le défendent. Il se répare après 10 s sans être touché.' },
 };
-export const UNIT_ORDER = ['fantassin', 'piquier', 'bouclier', 'archer', 'arbaletrier', 'cavalier', 'chevalier', 'soigneur', 'catapulte', 'tour'];
+// (Une troupe de plus existe, absente de UNIT_ORDER : elle ne se pose pas et n'apparaît nulle part dans les menus.)
+UNITS.goku = { name: 'Son Goku', cost: 0, hp: 60000, dmg: 420, range: 1800, cd: 6, speed: 280, armor: 40, noStun: true,
+  god: 4, regen: 40, splash: 2400,
+  beam: { cd: 30, dmg: 3000, range: 16000, w: 1300 }, nova: { cd: 90, dmg: 1600, r: 6500 }, role: '', desc: '' };
+export const UNIT_ORDER = ['fantassin', 'piquier', 'bouclier', 'archer', 'arbaletrier', 'cavalier', 'chevalier', 'soigneur', 'catapulte', 'tour', 'roi',
+  'barricade', 'palissade', 'muraille'];
+export const WALLS = ['barricade', 'palissade', 'muraille'];
+// Héros du roi : vie, dégâts (en %) et cadence ×3 au début ; à la mort du roi, dégâts et cadence encore ×3 et la moitié
+// de sa vie perdue (arrondie à l'inférieur).
+export const HERO = { pow: 300, haste: 3, rage: 3, minCd: 2, hp: 3, banned: ['soigneur', 'medecin', 'tour', 'roi', 'chateau', ...WALLS] };
+
+// ---------- Défense du royaume ----------
+// Château : vie et réparation par niveau de renfort ; prix du renfort qui augmente à chaque achat.
+export const DEFENSE = {
+  waves: 20, start: 220, castleX: 4, regenDelay: 10 * 20,
+  maxHp: lvl => 6000 + 1500 * lvl, regen: lvl => 20 + 15 * lvl, upgradeCost: lvl => Math.round(50 * Math.pow(1.5, lvl)),
+  waveBudget: w => Math.round(62 + 37 * w + 2.7 * w * w), killPct: 65, waveBonus: w => 30 + 9 * w,
+};
 
 // Dégâts par seconde d'une troupe (pour l'affichage).
 export const dps = d => (d.heal ? d.heal : d.dmg) * TICK_RATE / d.cd;
 
-export const BUDGETS = { petit: 250, moyen: 400, grand: 650 };
-export const BUDGET_LABELS = { petit: 'Petite (250)', moyen: 'Moyenne (400)', grand: 'Grande (650)' };
+export const BUDGETS = { petit: 400, moyen: 700, grand: 1100 };
+export const BUDGET_LABELS = { petit: 'Petite (400)', moyen: 'Moyenne (700)', grand: 'Grande (1 100)' };
 export const DIFFICULTIES = { facile: 80, normal: 100, difficile: 125 }; // % du budget des bots
 export const DIFFICULTY_LABELS = { facile: 'Facile', normal: 'Normal', difficile: 'Difficile' };
+// Défense du royaume : les trois modes (mêmes clés que la difficulté, pour le salon et le réseau).
+export const DEFENSE_MODES = { facile: 'Facile', normal: 'Moyen', difficile: 'Hardcore' };
+export const DEFENSE_MODE_HINTS = {
+  facile: 'Si le château tombe, on reprend la vague perdue.',
+  normal: 'Si le château tombe, on reprend 5 vagues plus tôt.',
+  difficile: 'L’ennemi a toujours 1,5 fois vos ressources, et la vague 20 est la bataille la plus dure du jeu. Si le château tombe, tout est perdu.',
+};
 
 export const MAP_TYPES = ['aleatoire', 'vierge', 'plaine', 'collines', 'riviere', 'foret', 'defile', 'geante', 'fleuve'];
 export const MAP_LABELS = { aleatoire: 'Au hasard', vierge: 'Vierge', plaine: 'Plaine', collines: 'Collines',
@@ -147,7 +186,7 @@ function bossMap(kind) {
 }
 
 export function isUnitType(t) {
-  return typeof t === 'string' && Object.prototype.hasOwnProperty.call(UNITS, t);
+  return typeof t === 'string' && UNIT_ORDER.includes(t);   // le médecin royal ne se pose pas : il vient avec le roi
 }
 
 // Générateur pseudo-aléatoire déterministe (mulberry32), uniquement des opérations entières.
@@ -373,56 +412,163 @@ export function inZone(z, x, y) {
 
 // ---------- Armée des bots ----------
 
-const ARCHETYPES = [
-  { name: 'équilibrée', w: { fantassin: 25, piquier: 10, bouclier: 15, archer: 20, arbaletrier: 8, cavalier: 10, chevalier: 4, soigneur: 4, catapulte: 2, tour: 2 } },
-  { name: 'mur de boucliers', w: { fantassin: 10, piquier: 15, bouclier: 35, archer: 25, arbaletrier: 5, soigneur: 8, catapulte: 2 } },
-  { name: 'pluie de flèches', w: { fantassin: 15, piquier: 10, bouclier: 15, archer: 40, arbaletrier: 15, soigneur: 5 } },
-  { name: 'cavalerie', w: { fantassin: 15, piquier: 5, archer: 10, cavalier: 40, chevalier: 20, soigneur: 5 } },
-  { name: 'forteresse', w: { fantassin: 15, piquier: 15, bouclier: 20, archer: 20, catapulte: 10, tour: 15, soigneur: 5 } },
-  { name: 'chevaliers', w: { fantassin: 15, piquier: 10, arbaletrier: 15, chevalier: 35, soigneur: 15 } },
+// Chaque stratégie s'inspire d'une doctrine réelle : une composition (poids par type de troupe) et une manière de
+// disposer l'armée (« formation »). La formation donne, pour la k-ième troupe d'un groupe de n, une profondeur
+// (0 = premier rang, face à l'ennemi) et une rangée (0 = haut de la zone, 1 = bas), en fractions.
+const GROUP = { fantassin: 'inf', piquier: 'inf', bouclier: 'inf', archer: 'tir', arbaletrier: 'tir', cavalier: 'cav', chevalier: 'cav',
+  soigneur: 'sou', roi: 'sou', catapulte: 'sie', tour: 'sie' };
+// Une ligne (plusieurs rangs si elle est pleine) entre les rangées lo et hi, à la profondeur d0, une case sur « gap ».
+const line = (k, n, d0, lo, hi, R, gap = 1) => {
+  const cap = Math.max(1, Math.floor((hi - lo) * R / gap) + 1), rank = Math.floor(k / cap), i = k % cap;
+  const m = Math.min(cap, n - rank * cap);
+  return [d0 + rank, m <= 1 ? (lo + hi) / 2 : lo + (hi - lo) * i / (m - 1)];
+};
+// Un bloc serré (carré) centré sur la rangée c, à la profondeur d0.
+const block = (k, n, d0, c, R) => {
+  const side = Math.max(1, Math.ceil(Math.sqrt(n))), r = Math.floor(k / side), i = k % side;
+  return [d0 + r, c + (i - (side - 1) / 2) / R];
+};
+// Plusieurs blocs (hérissons, poings) : la troupe k va dans le bloc k % nb.
+const blocks = (k, n, d0, centers, R) => {
+  const nb = centers.length, j = k % nb, kk = Math.floor(k / nb), nn = Math.ceil((n - j) / nb);
+  return block(kk, nn, d0, centers[j], R);
+};
+export const STRATEGIES = [
+  { id: 'napoleon', name: 'ordre napoléonien', desc: 'tireurs en longues rangées derrière un rideau d’infanterie, grande batterie au centre',
+    w: { archer: 30, arbaletrier: 20, fantassin: 14, bouclier: 12, catapulte: 7, cavalier: 8, soigneur: 5 },
+    f: { inf: (k, n, R) => line(k, n, 0, 0.05, 0.95, R, 2), tir: (k, n, R) => line(k, n, 2, 0.03, 0.97, R, 1),
+      cav: (k, n, R) => blocks(k, n, 5, [0.08, 0.92], R), sou: (k, n, R) => line(k, n, 5, 0.3, 0.7, R, 2), sie: (k, n, R) => line(k, n, 7, 0.35, 0.65, R, 2) } },
+  { id: 'blitz', name: 'blitzkrieg', desc: 'cavalerie et chevaliers concentrés en poings serrés à l’avant, l’infanterie suit',
+    w: { cavalier: 34, chevalier: 24, fantassin: 16, archer: 8, soigneur: 8, piquier: 4 }, orders: 'none',
+    f: { cav: (k, n, R, Z) => blocks(k, n, 0, Z.fists, R), inf: (k, n, R, Z) => blocks(k, n, 3, Z.fists, R),
+      tir: (k, n, R) => block(k, n, 5, 0.5, R), sou: (k, n, R, Z) => blocks(k, n, 4, Z.fists, R), sie: (k, n, R) => line(k, n, 7, 0.3, 0.7, R, 3) } },
+  { id: 'azincourt', name: 'herse d’Azincourt', desc: 'archers en coins avancés sur les ailes, hommes d’armes à pied au centre (1415)',
+    w: { archer: 40, fantassin: 18, bouclier: 12, piquier: 12, chevalier: 6, soigneur: 6 },
+    f: { tir: (k, n, R) => { const side = k % 2, kk = k >> 1, nn = Math.ceil((n - side) / 2); const [d, r] = block(kk, nn, 0, side ? 0.82 : 0.18, R); return [d, r]; },
+      inf: (k, n, R) => line(k, n, 1, 0.36, 0.64, R, 1), cav: (k, n, R) => block(k, n, 5, 0.5, R),
+      sou: (k, n, R) => line(k, n, 4, 0.4, 0.6, R, 1), sie: (k, n, R) => line(k, n, 6, 0.4, 0.6, R, 2) } },
+  { id: 'schiltron', name: 'schiltrons écossais', desc: 'hérissons serrés de piques et de boucliers, tireurs à l’abri au cœur (Stirling, 1297)',
+    w: { piquier: 38, bouclier: 18, fantassin: 10, archer: 18, soigneur: 10, cavalier: 6 },
+    f: { inf: (k, n, R) => blocks(k, n, 0, [0.2, 0.5, 0.8], R), tir: (k, n, R) => blocks(k, n, 3, [0.2, 0.5, 0.8], R),
+      sou: (k, n, R) => blocks(k, n, 4, [0.2, 0.5, 0.8], R), cav: (k, n, R) => line(k, n, 6, 0.35, 0.65, R, 2), sie: (k, n, R) => line(k, n, 7, 0.4, 0.6, R, 2) } },
+  { id: 'mur', name: 'mur de boucliers', desc: 'une ligne continue de boucliers, l’infanterie juste derrière (Hastings, 1066)',
+    w: { bouclier: 36, fantassin: 26, piquier: 8, archer: 18, soigneur: 8, catapulte: 2 },
+    f: { inf: (k, n, R) => line(k, n, 0, 0.04, 0.96, R, 1), tir: (k, n, R) => line(k, n, 4, 0.1, 0.9, R, 2),
+      cav: (k, n, R) => blocks(k, n, 5, [0.1, 0.9], R), sou: (k, n, R) => line(k, n, 3, 0.2, 0.8, R, 3), sie: (k, n, R) => line(k, n, 7, 0.4, 0.6, R, 2) } },
+  { id: 'haie', name: 'charge en haie', desc: 'chevaliers alignés au premier rang pour une charge frontale (chevalerie franque)',
+    w: { chevalier: 40, cavalier: 14, fantassin: 18, arbaletrier: 14, soigneur: 8 },
+    f: { cav: (k, n, R) => line(k, n, 0, 0.06, 0.94, R, 1), inf: (k, n, R) => line(k, n, 3, 0.1, 0.9, R, 2),
+      tir: (k, n, R) => line(k, n, 5, 0.15, 0.85, R, 2), sou: (k, n, R) => line(k, n, 4, 0.3, 0.7, R, 2), sie: (k, n, R) => line(k, n, 7, 0.4, 0.6, R, 2) } },
+  { id: 'zhengqi', name: 'zheng et qi (Sun Tzu)', desc: 'un centre solide fixe l’ennemi, la cavalerie cachée sur les ailes le prend à revers',
+    w: { fantassin: 20, bouclier: 14, piquier: 10, arbaletrier: 18, cavalier: 24, chevalier: 6, soigneur: 8 }, orders: 'qi',
+    f: { inf: (k, n, R) => block(k, n, 0, 0.5, R), tir: (k, n, R) => block(k, n, 3, 0.5, R),
+      cav: (k, n, R) => { const side = k % 2, kk = k >> 1; return [1 + (kk % 3), side ? 1 - (Math.floor(kk / 3) / R) : Math.floor(kk / 3) / R]; },
+      sou: (k, n, R) => block(k, n, 6, 0.5, R), sie: (k, n, R) => line(k, n, 7, 0.4, 0.6, R, 2) } },
+  { id: 'yanxing', name: 'vol d’oies sauvages (Yanxing)', desc: 'formation en V ouvert vers l’ennemi : arbalétriers sur les branches, choc au fond du V',
+    w: { arbaletrier: 30, archer: 16, fantassin: 16, piquier: 12, cavalier: 10, soigneur: 8, catapulte: 4 },
+    f: { tir: (k, n, R) => { const side = k % 2, kk = k >> 1, nn = Math.max(1, Math.ceil(n / 2)), t = kk / nn; return [Math.round(t * 5), side ? 0.95 - t * 0.38 : 0.05 + t * 0.38]; },
+      inf: (k, n, R) => block(k, n, 5, 0.5, R), cav: (k, n, R) => block(k, n, 7, 0.5, R), sou: (k, n, R) => line(k, n, 6, 0.4, 0.6, R, 1),
+      sie: (k, n, R) => line(k, n, 8, 0.4, 0.6, R, 2) } },
+  { id: 'bagua', name: 'huit trigrammes (Zhuge Liang)', desc: 'anneaux concentriques : piques dehors, tireurs ensuite, soigneurs, tours et roi au cœur',
+    w: { piquier: 18, bouclier: 14, archer: 18, arbaletrier: 12, soigneur: 12, tour: 8, catapulte: 4, fantassin: 8 },
+    f: { inf: (k, n, R) => ring(k, n, 3.6, R), tir: (k, n, R) => ring(k, n, 2.3, R), sou: (k, n, R) => ring(k, n, 1.1, R),
+      sie: (k, n, R) => ring(k, n, 0.01, R), cav: (k, n, R) => line(k, n, 8, 0.2, 0.8, R, 3) } },
+  { id: 'yuli', name: 'écailles de poisson (Yu Li)', desc: 'un coin serré, pointe vers l’ennemi : infanterie lourde devant, tireurs au cœur',
+    w: { bouclier: 22, fantassin: 22, piquier: 10, archer: 16, arbaletrier: 10, chevalier: 8, soigneur: 8 },
+    f: { inf: (k, n, R) => wedge(k, 0, R), tir: (k, n, R, Z) => wedge(k, Z.wedgeInf, R), cav: (k, n, R) => blocks(k, n, 6, [0.25, 0.75], R),
+      sou: (k, n, R, Z) => wedge(k, Z.wedgeInf + Z.wedgeTir, R), sie: (k, n, R) => line(k, n, 8, 0.4, 0.6, R, 2) } },
+  { id: 'forteresse', name: 'forteresse', desc: 'tours et catapultes à l’abri d’une ligne de piques',
+    w: { fantassin: 15, piquier: 15, bouclier: 20, archer: 20, catapulte: 10, tour: 15, soigneur: 5 },
+    f: { inf: (k, n, R) => line(k, n, 0, 0.05, 0.95, R, 1), tir: (k, n, R) => line(k, n, 2, 0.1, 0.9, R, 1),
+      sie: (k, n, R) => line(k, n, 4, 0.08, 0.92, R, 2), sou: (k, n, R) => line(k, n, 3, 0.3, 0.7, R, 2), cav: (k, n, R) => blocks(k, n, 6, [0.1, 0.9], R) } },
 ];
+// Anneau (huit trigrammes) de rayon r cases autour du centre de la formation (profondeur 4, mi-hauteur).
+function ring(k, n, r, R) {
+  const a = (k + 0.5) * 2 * Math.PI / Math.max(1, n), rr = r + Math.floor(k / Math.max(8, Math.round(r * 6.3))) * 0.9;
+  return [4 + rr * Math.cos(a), 0.5 + rr * Math.sin(a) / R];
+}
+// Coin (écailles de poisson) : la rangée j du coin compte 2j + 1 troupes ; « from » = troupes déjà placées devant.
+function wedge(k, from, R) {
+  let i = k + from, j = 0;
+  while (i >= 2 * j + 1) { i -= 2 * j + 1; j++; }
+  return [j, 0.5 + (i - j) / R];
+}
+// Ancien comportement (armée imposée par la campagne) : profondeur par type, rangée au hasard.
 const DEPTH = { bouclier: [0, 1], piquier: [0, 2], fantassin: [0, 2], cavalier: [1, 3], chevalier: [1, 3],
-  archer: [3, 5], arbaletrier: [3, 5], soigneur: [2, 4], catapulte: [6, 8], tour: [5, 8] };
+  archer: [3, 5], arbaletrier: [3, 5], soigneur: [2, 4], catapulte: [6, 8], tour: [5, 8], roi: [5, 7] };
 const LIMIT = { tour: 150, catapulte: 120, chevalier: 60, soigneur: 70 }; // au plus 1 par tranche de crédits
-// Profondeur dans la zone : sur une carte géante, l'armée se déploie sur une plus grande profondeur.
+export const KING_MIN_BUDGET = 330;   // un bot n'emmène un roi qu'avec une armée assez grande pour en profiter
 
-// isFree(x, y) dit si une case est libre. Renvoie la liste des troupes à poser.
+// isFree(x, y) dit si une case est libre. Renvoie { archetype, strategy, units: [{ type, x, y, o? }] }.
 // forced : armée imposée (campagne) { name, w: poids par type } ; maxUnits : effectif maximal.
-export function planBotArmy(seed, budget, zone, team, isFree, forced = null, maxUnits = 999) {
+// opts.king : le bot peut emmener un roi (mode libre, en ligne, défense) ; opts.strategy : identifiant imposé.
+export function planBotArmy(seed, budget, zone, team, isFree, forced = null, maxUnits = 999, opts = {}) {
   const rng = makeRng(seed);
-  const pick = ARCHETYPES[rng.int(ARCHETYPES.length)];
-  const arch = forced || pick;
+  const strat = forced ? null : STRATEGIES.find(s => s.id === opts.strategy) || STRATEGIES[rng.int(STRATEGIES.length)];
+  const arch = forced || strat;
   const picks = [], count = {};
   let left = budget, guard = 0;
-  while (left >= 10 && picks.length < maxUnits && guard++ < 400) {
-    const opts = UNIT_ORDER.filter(k => UNITS[k].cost <= left && (arch.w[k] || 0) > 0 &&
+  // Le roi d'abord (une fois sur deux, si l'armée est assez grande) : il compte dans le budget.
+  if (opts.king && !forced && budget >= KING_MIN_BUDGET && maxUnits > 1 && rng.int(2) === 0) { picks.push('roi'); left -= UNITS.roi.cost; }
+  while (left >= 10 && picks.length < maxUnits && guard++ < 4000) {
+    const opts2 = UNIT_ORDER.filter(k => UNITS[k].cost <= left && (arch.w[k] || 0) > 0 &&
       (!LIMIT[k] || (count[k] || 0) < Math.max(1, Math.floor(budget / LIMIT[k]))));
-    if (!opts.length) break;
-    let total = 0; for (const k of opts) total += arch.w[k];
-    let r = rng.int(total), k = opts[0];
-    for (const o of opts) { if (r < arch.w[o]) { k = o; break; } r -= arch.w[o]; }
+    if (!opts2.length) break;
+    let total = 0; for (const k of opts2) total += arch.w[k];
+    let r = rng.int(total), k = opts2[0];
+    for (const o of opts2) { if (r < arch.w[o]) { k = o; break; } r -= arch.w[o]; }
     picks.push(k); left -= UNITS[k].cost; count[k] = (count[k] || 0) + 1;
   }
-  const rows = zone.y1 - zone.y0 + 1;
+  const rows = zone.y1 - zone.y0 + 1, cols = zone.x1 - zone.x0 + 1;
   const depthToX = d => (team === 0 ? zone.x1 - d : zone.x0 + d);
   const taken = new Set();
   const free = (x, y) => inZone(zone, x, y) && !taken.has(y * MAP_W + x) && isFree(x, y);
   const units = [];
-  for (const k of picks) {
-    const [dmin, dmax] = DEPTH[k];
-    const zk = Math.max(1, Math.floor((zone.x1 - zone.x0 + 1) / 12));
-    const d = (dmin + rng.int(dmax - dmin + 1)) * zk + rng.int(zk);
-    let row;
-    if (UNITS[k].cavalry) {
-      const edge = Math.max(1, rows >> 2);
-      row = rng.int(2) === 0 ? zone.y0 + rng.int(edge) : zone.y1 - rng.int(edge);
-    } else {
-      row = zone.y0 + ((rng.int(rows) + rng.int(rows)) >> 1);
+  const zk = Math.max(1, Math.floor(cols / 12));
+  const put = (k, d, row) => {
+    const spot = nearestFree(depthToX(Math.max(0, Math.min(cols - 1, d))), Math.max(zone.y0, Math.min(zone.y1, row)), free);
+    if (spot) { taken.add(spot.y * MAP_W + spot.x); units.push({ type: k, x: spot.x, y: spot.y }); return units[units.length - 1]; }
+    return null;
+  };
+  if (!strat) {
+    for (const k of picks) {
+      const [dmin, dmax] = DEPTH[k];
+      const d = (dmin + rng.int(dmax - dmin + 1)) * zk + rng.int(zk);
+      let row;
+      if (UNITS[k].cavalry) {
+        const edge = Math.max(1, rows >> 2);
+        row = rng.int(2) === 0 ? zone.y0 + rng.int(edge) : zone.y1 - rng.int(edge);
+      } else row = zone.y0 + ((rng.int(rows) + rng.int(rows)) >> 1);
+      put(k, d, row);
     }
-    const spot = nearestFree(depthToX(d), row, free);
-    if (spot) { taken.add(spot.y * MAP_W + spot.x); units.push({ type: k, x: spot.x, y: spot.y }); }
+    return { archetype: arch.name, strategy: null, units };
   }
-  return { archetype: arch.name, units };
+  // Formation : on range les troupes par groupe (rang de devant d'abord), puis chacune à sa place.
+  const byGroup = { inf: [], tir: [], cav: [], sou: [], sie: [] };
+  for (const k of picks) byGroup[GROUP[k]].push(k);
+  // tri stable dans le groupe : boucliers et piquiers devant les fantassins, chevaliers avant cavaliers…
+  const RANK = { bouclier: 0, piquier: 1, fantassin: 2, arbaletrier: 0, archer: 1, chevalier: 0, cavalier: 1, roi: 0, soigneur: 1, tour: 0, catapulte: 1 };
+  for (const gk in byGroup) byGroup[gk].sort((a, b) => RANK[a] - RANK[b]);
+  // Carte géante : l'armée se divise en plusieurs corps (comme les corps d'armée de Napoléon), chacun avec la même
+  // formation, répartis sur toute la hauteur. Sur une carte normale, un seul corps.
+  const nc = Math.max(1, Math.round(rows / 24)), band = rows / nc;
+  const R = band;   // une rangée = 1/R de la hauteur d'un corps
+  const Z = { fists: rng.int(2) ? [0.3, 0.7] : [0.5], wedgeInf: Math.ceil(byGroup.inf.length / nc), wedgeTir: Math.ceil(byGroup.tir.length / nc) };
+  for (const gk of ['inf', 'tir', 'cav', 'sou', 'sie']) {
+    const list = byGroup[gk], n = list.length;
+    list.forEach((k, i) => {
+      const c = i % nc, [d, fr] = strat.f[gk](Math.floor(i / nc), Math.ceil((n - c) / nc), R, Z);
+      const u = put(k, Math.round(d * zk), Math.round(zone.y0 + c * band + fr * (band - 1)));
+      if (!u) return;
+      // Zheng et qi : la cavalerie des ailes contourne l'ennemi par les bords (ordre « manœuvre »).
+      if (strat.orders === 'qi' && gk === 'cav' && opts.orders !== false) {
+        const edge = u.y < zone.y0 + rows / 2 ? Math.max(0, zone.y0) : Math.min(MAP_H - 1, zone.y1);
+        const dir = team === 0 ? 1 : -1, x1 = Math.max(0, Math.min(MAP_W - 1, Math.round(MAP_W / 2 + dir * MAP_W * 0.22)));
+        u.o = { k: 'path', pts: [[u.x, edge], [Math.round(MAP_W / 2), edge], [x1, edge], [x1, Math.round(MAP_H * (edge < MAP_H / 2 ? 0.3 : 0.7))]] };
+      }
+    });
+  }
+  return { archetype: strat.name, strategy: strat.id, units };
 }
 
 function nearestFree(cx, cy, free) {

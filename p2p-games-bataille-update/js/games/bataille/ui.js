@@ -1,7 +1,7 @@
 // ui.js — Barres, boutons et fenêtres (HTML par-dessus le canvas).
 // Règle de sécurité : tout texte venant d'un joueur passe par textContent, jamais innerHTML.
 
-import { UNITS, UNIT_ORDER, BUDGET_LABELS, DIFFICULTY_LABELS, MAP_TYPES, MAP_LABELS, MAP_HINTS, dps } from './rules.js';
+import { UNITS, UNIT_ORDER, BUDGET_LABELS, DIFFICULTY_LABELS, DEFENSE_MODES, DEFENSE_MODE_HINTS, MAP_TYPES, MAP_LABELS, MAP_HINTS, DEFENSE, GIANT_MAPS, dps } from './rules.js';
 import { sprite } from './sprites.js';
 import { paintBackdrop } from './backdrop.js';
 
@@ -10,6 +10,8 @@ const CSS = `
   font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;
   -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .bt-root:fullscreen{width:100%;height:100%}
+.bt-root.bt-pseudofs{position:fixed;left:0;top:0;right:auto;bottom:auto;width:100vw;height:100vh;height:100dvh;z-index:2147483000;margin:0;border-radius:0;max-width:none;max-height:none}
+html.bt-noscroll,html.bt-noscroll body{overflow:hidden;overscroll-behavior:none}
 .bt-root:-webkit-full-screen{width:100%;height:100%}
 .bt-root canvas{position:absolute;left:0;top:0;touch-action:none}
 .bt-root canvas.bt-bg{pointer-events:none}
@@ -38,6 +40,9 @@ const CSS = `
 .bt-orders{display:flex;gap:5px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;align-items:stretch}
 .bt-orders::-webkit-scrollbar{display:none}
 .bt-orders .bt-btn{min-height:40px;padding:4px 10px;font-size:13px}
+.bt-hold{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.bt-hold input{width:150px;height:40px;accent-color:#e8c04a;touch-action:none;margin:0}
+.bt-hold .bt-btn{min-width:112px}
 .bt-olbl{align-self:center;font-size:12px;opacity:.8;white-space:nowrap;padding:0 4px}
 .bt-row{display:flex;gap:6px;align-items:stretch;justify-content:center}
 .bt-cards{display:flex;gap:5px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -93,6 +98,15 @@ const CSS = `
 .bt-stats{display:flex;gap:14px;flex-wrap:wrap;font-weight:700;margin:6px 0;color:#f3e2b8}
 .bt-ch{font-size:13px;color:#e8c068;margin:14px 0 4px;text-transform:uppercase;letter-spacing:1px}
 .bt-cap{font-weight:700;white-space:nowrap;margin-left:8px}
+.bt-tally{white-space:nowrap;font-size:14px;font-weight:600;background:rgba(0,0,0,.35);border:1px solid rgba(212,175,90,.45);border-radius:8px;padding:3px 8px;margin-left:6px}
+.bt-tally b{font-weight:800}
+.bt-top .bt-castle{min-height:36px;padding:4px 10px;font-weight:700;white-space:nowrap;background:linear-gradient(#6b4a1f,#4a3012);border-color:#d4af5a}
+.bt-top .bt-castle:disabled{opacity:.55}
+.bt-castlehp{position:relative;min-width:120px;height:22px;border-radius:11px;background:rgba(0,0,0,.45);border:1px solid rgba(212,175,90,.6);overflow:hidden;font-size:12px;font-weight:700;white-space:nowrap}
+.bt-castlehp i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#64d36b,#2f9a3c)}
+.bt-castlehp span{position:relative;display:block;text-align:center;line-height:20px;text-shadow:0 1px 2px #000}
+@media (max-width:700px){.bt-castlehp{min-width:80px;font-size:11px}.bt-top .bt-castle{padding:3px 6px}}
+@media (max-width:700px){.bt-tally{font-size:12px;padding:2px 5px}}
 .bt-panel.bt-pdlg{align-items:flex-end;background:linear-gradient(rgba(8,6,4,0),rgba(8,6,4,.5))}
 .bt-box.bt-dlg{max-width:760px;cursor:pointer;background:linear-gradient(#f3e7c9,#dfc99a);color:#2b1d0e;border:2px solid #8a6a32;
   outline-color:rgba(138,106,50,.45)}
@@ -170,12 +184,18 @@ export function createUI(root, h) {
   const top = el('div', 'bt-top');
   const credits = el('span', 'bt-credits');
   const capEl = el('span', 'bt-cap bt-hidden');
+  // Compteur des deux camps pendant le placement : troupes posées et crédits dépensés (jamais les positions adverses).
+  const tally = el('span', 'bt-tally bt-hidden');
   const status = el('span', 'bt-grow');
   const speedBtn = btn('×1', '', () => h.onSpeed());
   const skipBtn = btn('⏭ Fin', '', () => h.onSkip());
   const menuBtn = btn('☰', 'bt-menu', () => h.onMenu());
   menuBtn.title = 'Menu';
-  top.append(credits, capEl, status, speedBtn, skipBtn, menuBtn);
+  // Défense du royaume : vie du château et bouton de renfort (en haut à gauche).
+  const castleBtn = btn('🏰', 'bt-castle bt-hidden', () => h.onCastle && h.onCastle());
+  castleBtn.title = 'Renforcer le château : plus de vie, réparation plus rapide';
+  const castleHp = el('span', 'bt-castlehp bt-hidden');
+  top.append(castleBtn, castleHp, credits, capEl, tally, status, speedBtn, skipBtn, menuBtn);
 
   // Barre du bas (placement)
   const bottom = el('div', 'bt-bottom');
@@ -196,12 +216,20 @@ export function createUI(root, h) {
   // Ordres de la troupe sélectionnée (à la place des cartes tant qu'une troupe est sélectionnée).
   const orders = el('div', 'bt-orders bt-hidden');
   const oLbl = el('span', 'bt-olbl', 'Ordre :');
-  const oHold10 = btn('⏸ Tenir 10 s', '', () => h.onOrder({ k: 'hold', s: 10 }));
-  const oHold20 = btn('⏸ Tenir 20 s', '', () => h.onOrder({ k: 'hold', s: 20 }));
+  // « Tenir la position » : un curseur règle l'attente, de 1 s à 1 min ; l'ordre est donné en lâchant le curseur.
+  const oHold = el('div', 'bt-hold');
+  const holdRange = document.createElement('input');
+  Object.assign(holdRange, { type: 'range', min: '1', max: '60', step: '1', value: '10' });
+  holdRange.setAttribute('aria-label', 'Durée d’attente');
+  const holdLabel = () => { const v = +holdRange.value; return '⏸ Tenir ' + (v === 60 ? '1 min' : v + ' s'); };
+  const oHoldBtn = btn(holdLabel(), '', () => h.onOrder({ k: 'hold', s: +holdRange.value }));
+  holdRange.addEventListener('input', () => { oHoldBtn.textContent = holdLabel(); });
+  holdRange.addEventListener('change', () => h.onOrder({ k: 'hold', s: +holdRange.value }));
+  oHold.append(oHoldBtn, holdRange);
   const oPath = btn('➶ Tracer un chemin', '', () => h.onOrder({ k: 'path' }));
   const oNone = btn('✕ Aucun', '', () => h.onOrder(null));
   const oBack = btn('← Troupes', '', () => h.onDeselect());
-  orders.append(oBack, oLbl, oHold10, oHold20, oPath, oNone);
+  orders.append(oBack, oLbl, oHold, oPath, oNone);
   const actions = el('div', 'bt-actions');
   const removeBtn = btn('Retirer', '', () => h.onRemove());
   const clearBtn = btn('Tout effacer', '', () => h.onClear());
@@ -219,7 +247,10 @@ export function createUI(root, h) {
   // Pinceau : glisser le doigt sur la carte pose une troupe sur chaque case traversée (grandes armées).
   const zBrush = btn('🖌', 'bt-hidden', () => h.onBrush && h.onBrush());
   zBrush.title = 'Pinceau : glissez pour poser plusieurs troupes';
-  zoom.append(zBrush, zIn, zOut, zFit);
+  // Sélection multiple : rectangle ou touchers successifs, puis un même ordre pour tout le groupe.
+  const zLasso = btn('▭', 'bt-hidden', () => h.onLasso && h.onLasso());
+  zLasso.title = 'Sélection multiple : entourez plusieurs troupes';
+  zoom.append(zLasso, zBrush, zIn, zOut, zFit);
   const panel = el('div', 'bt-panel bt-hidden');
   const toastEl = el('div', 'bt-toast'); toastEl.style.opacity = '0';
   // Fond peint des menus (sous les fenêtres, au-dessus de la carte) et bouton plein écran.
@@ -260,18 +291,27 @@ export function createUI(root, h) {
   let toastTimer = 0;
   function toast(text) {
     toastEl.textContent = text; toastEl.style.opacity = '1';
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2200);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, Math.max(2200, Math.min(7000, text.length * 55)));
   }
 
   // order : ordre actuel de la troupe sélectionnée ; canHold / canPath : ordres permis ; mobile : la troupe peut bouger ;
   // tracing : tracé de chemin en cours.
   function setPlacement({ spent, budget, selType, selUnit, ready, waiting, allowed = null, count = 0, cap = 0, up = null,
-    order = null, canHold = true, canPath = true, mobile = true, tracing = false, selName = '', brush = false }) {
+    order = null, canHold = true, canPath = true, mobile = true, tracing = false, selName = '', brush = false, lasso = false, nSel = 0, totals = null, castle = null }) {
+    setCastle(castle, true);
     bottom.classList.remove('bt-hidden'); bottom.style.visibility = '';
     zBrush.classList.remove('bt-hidden'); zBrush.classList.toggle('bt-on', brush);
-    credits.textContent = `💰 ${budget - spent} / ${budget}`;
+    zLasso.classList.remove('bt-hidden'); zLasso.classList.toggle('bt-on', lasso);
+    removeBtn.textContent = nSel > 1 ? `Retirer (${nSel})` : 'Retirer';
+    credits.textContent = budget >= 1e8 ? '💰 illimité' : `💰 ${budget - spent} / ${budget}`;
     capEl.classList.toggle('bt-hidden', !cap);
     capEl.textContent = cap ? `👥 ${count} / ${cap}` : '';
+    tally.classList.toggle('bt-hidden', !totals);
+    if (totals) {
+      const fmt = v => v.toLocaleString('fr-FR');
+      tally.textContent = `🔵 ${fmt(totals.mine[0])} troupes · 💰 ${fmt(totals.mine[1])}  │  🔴 ${fmt(totals.foe[0])} troupes · 💰 ${fmt(totals.foe[1])}`;
+      tally.title = 'Votre camp (bleu) et le camp adverse (rouge) : troupes posées et crédits dépensés';
+    }
     for (const t of UNIT_ORDER) {
       cardEls[t].classList.toggle('bt-hidden', !!allowed && !allowed.includes(t));
       cardEls[t].classList.toggle('bt-sel', !selUnit && selType === t);
@@ -281,13 +321,14 @@ export function createUI(root, h) {
     cards.classList.toggle('bt-hidden', !!selUnit);
     orders.classList.toggle('bt-hidden', !selUnit);
     const showOrders = !!selUnit && mobile;
-    for (const b of [oLbl, oHold10, oHold20, oPath, oNone]) b.classList.toggle('bt-hidden', !showOrders);
-    oHold10.classList.toggle('bt-hidden', !showOrders || !canHold); oHold20.classList.toggle('bt-hidden', !showOrders || !canHold);
+    for (const b of [oLbl, oHold, oPath, oNone]) b.classList.toggle('bt-hidden', !showOrders);
+    oHold.classList.toggle('bt-hidden', !showOrders || !canHold);
     oPath.classList.toggle('bt-hidden', !showOrders || !canPath);
     oNone.classList.toggle('bt-hidden', !showOrders || !(canHold || canPath));
     oLbl.textContent = canHold || canPath ? 'Ordre :' : 'Ordres à débloquer dans l’arbre de compétences.';
-    oHold10.classList.toggle('bt-on', !!order && order.k === 'hold' && order.s === 10);
-    oHold20.classList.toggle('bt-on', !!order && order.k === 'hold' && order.s === 20);
+    const holdOn = !!order && order.k === 'hold';
+    oHoldBtn.classList.toggle('bt-on', holdOn);
+    if (holdOn && document.activeElement !== holdRange && +holdRange.value !== order.s) { holdRange.value = String(order.s); oHoldBtn.textContent = holdLabel(); }
     oPath.classList.toggle('bt-on', tracing || (!!order && order.k === 'path'));
     oNone.classList.toggle('bt-on', !order && !tracing);
     readyBtn.textContent = ready ? '✓ Prêt (annuler)' : '⚔ Combat !';
@@ -299,6 +340,8 @@ export function createUI(root, h) {
     // Petite bulle au-dessus de la barre (elle ne prend pas de place sur la carte et ne bloque pas les touchers).
     info.textContent = brush && !selUnit && !tracing ? `🖌 Pinceau : glissez le doigt dans votre zone pour poser des ${UNITS[selType].name.toLowerCase()}s à la suite (deux doigts pour déplacer la carte).`
       : tracing ? '➶ Glissez le doigt sur la carte pour tracer le chemin, puis relâchez.'
+      : nSel > 1 ? `${nSel} troupes sélectionnées : touchez une case pour déplacer le groupe, ou donnez-leur un ordre commun.`
+      : lasso && !selUnit ? '▭ Sélection : glissez pour entourer vos troupes, ou touchez-les une à une (deux doigts pour déplacer la carte).'
       : selUnit ? `${selName} sélectionné : touchez une case pour le déplacer, ou donnez-lui un ordre.`
       : `${d.name} · 💰 ${d.cost} · ❤ ${d.hp} · ${d.heal ? '✚ ' + dps(d).toFixed(0) + ' soin/s' : '⚔ ' + dps(d).toFixed(0) + '/s'}` +
         ` · 🎯 ${(d.range / 1000).toLocaleString('fr-FR')} · ${d.speed ? '👟 ' + speedWord(d.speed) : 'immobile'}` +
@@ -308,11 +351,23 @@ export function createUI(root, h) {
     speedBtn.classList.add('bt-hidden'); skipBtn.classList.add('bt-hidden');
   }
 
-  function setBattle({ seconds, counts, speed, canControlSpeed }) {
-    bottom.classList.add('bt-hidden'); placeZoom(); capEl.classList.add('bt-hidden'); zBrush.classList.add('bt-hidden');
+  // castle : { hp, max, lvl, cost, can } ou null (hors défense). buy : bouton de renfort affiché (préparation).
+  function setCastle(c, buy) {
+    castleHp.classList.toggle('bt-hidden', !c); castleBtn.classList.toggle('bt-hidden', !c || !buy);
+    if (!c) return;
+    const bar = el('i'); bar.style.width = Math.max(0, Math.min(100, c.hp * 100 / c.max)) + '%';
+    bar.style.background = c.hp * 4 < c.max ? 'linear-gradient(#ef6b5b,#b5321f)' : c.hp * 2 < c.max ? 'linear-gradient(#f3d34a,#c69a12)' : '';
+    castleHp.replaceChildren(bar, el('span', null, `🏰 ${c.hp.toLocaleString('fr-FR')} / ${c.max.toLocaleString('fr-FR')}`));
+    if (buy) castleBtn.textContent = `🏰 Renforcer · 💰 ${c.cost}`;
+    castleBtn.disabled = !buy || !c.can;
+  }
+
+  function setBattle({ seconds, counts, speed, canControlSpeed, castle = null, wave = 0 }) {
+    setCastle(castle, false);
+    bottom.classList.add('bt-hidden'); placeZoom(); capEl.classList.add('bt-hidden'); tally.classList.add('bt-hidden'); zBrush.classList.add('bt-hidden'); zLasso.classList.add('bt-hidden');
     credits.textContent = `🔵 ${counts[0]}  🔴 ${counts[1]}`;
     const s = Math.max(0, seconds);
-    status.textContent = `Bataille — ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    status.textContent = (wave ? `Vague ${wave} — ` : 'Bataille — ') + `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     speedBtn.classList.toggle('bt-hidden', !canControlSpeed);
     skipBtn.classList.toggle('bt-hidden', !canControlSpeed);
     speedBtn.textContent = '×' + speed;
@@ -366,33 +421,40 @@ export function createUI(root, h) {
     }, false, 'title');
   }
 
-  function showLobby(opts, { solo, mode, players, canResume, onBack, note }) {
-    setBackdrop('dawn');
+  function showLobby(opts, { solo, mode, players, canResume, onBack, note, defense = false }) {
+    setBackdrop(defense ? 'night' : 'dawn');
     showPanel(box => {
-      box.append(el('h2', null, '⚔ Champ de bataille'));
-      box.append(el('p', null, solo
+      box.append(el('h2', null, defense ? '🏰 Défense du royaume' : '⚔ Champ de bataille'));
+      box.append(el('p', null, defense
+        ? `Votre château se dresse à gauche, avec trois archers sur ses remparts. ${DEFENSE.waves} vagues ennemies arrivent de la droite. Entre deux vagues, placez troupes et murs (barricades, bois, pierre) devant ou derrière le château, et renforcez-le avec le bouton 🏰 en haut à gauche. Chaque ennemi tué rapporte des pièces. Pas de limite de troupes.` + (solo ? '' : ' À deux : les deux premiers joueurs défendent le même royaume.')
+        : solo
         ? 'Achetez vos troupes avec vos crédits, placez-les dans votre zone (à gauche), puis lancez le combat : il se joue tout seul.'
         : mode === 'duel' ? 'Duel : chaque camp place ses troupes en secret dans sa zone, puis la bataille se joue toute seule.'
           : 'Alliés contre bots : placez vos troupes ensemble face à l’armée ennemie.'));
-      const choice = (label, labels, key) => {
+      const choice = (label, labels, key, hints = null) => {
         box.append(el('div', 'bt-lbl', label));
         const wrap = el('div', 'bt-choices');
+        const hint = hints ? el('div', 'bt-hint', hints[opts[key]] || '') : null;
         for (const v of Object.keys(labels)) {
           const b = btn(labels[v], opts[key] === v ? 'bt-on' : '', () => {
             h.onLobby(key, v);
             for (const o of wrap.children) o.classList.remove('bt-on');
             b.classList.add('bt-on');
+            if (hint) hint.textContent = hints[v] || '';
           });
           wrap.append(b);
         }
         box.append(wrap);
+        if (hint) box.append(hint);
       };
-      choice('Taille des armées (crédits)', BUDGET_LABELS, 'budget');
-      if (solo || mode !== 'duel') choice('Difficulté des bots', DIFFICULTY_LABELS, 'difficulty');
+      if (!defense) choice('Taille des armées (crédits)', BUDGET_LABELS, 'budget');
+      if (defense) choice('Mode', DEFENSE_MODES, 'difficulty', DEFENSE_MODE_HINTS);
+      else if (solo || mode !== 'duel') choice('Difficulté des bots', DIFFICULTY_LABELS, 'difficulty');
       box.append(el('div', 'bt-lbl', 'Terrain (carte n° ' + opts.seed + ')'));
       const maps = el('div', 'bt-choices bt-maps');
       const hint = el('div', 'bt-hint', MAP_HINTS[opts.mapType] || 'Un terrain tiré au hasard parmi les cinq.');
       for (const v of MAP_TYPES) {
+        if (defense && GIANT_MAPS.includes(v)) continue;     // défense : cartes de taille normale
         const b = btn(MAP_LABELS[v], opts.mapType === v ? 'bt-on' : '', () => {
           h.onLobby('mapType', v);
           for (const o of maps.children) o.classList.remove('bt-on');
@@ -408,10 +470,10 @@ export function createUI(root, h) {
       if (onBack) end.append(btn('← Menu', '', onBack));
       end.append(btn('🗺 Autre carte', '', () => h.onNewMap()));
       if (canResume) end.append(btn('Reprendre', '', () => h.onResume()));
-      end.append(btn(solo ? 'Commencer' : 'Lancer la partie', 'bt-primary', () => h.onStart()));
+      end.append(btn(defense ? '🏰 Défendre le royaume' : solo ? 'Commencer' : 'Lancer la partie', 'bt-primary', () => h.onStart()));
       box.append(end);
       const legend = el('div', 'bt-legend');
-      for (const t of UNIT_ORDER) { const d = UNITS[t]; legend.append(el('span', null, `${d.name} (${d.cost})`), el('span', null, d.desc)); }
+      for (const t of UNIT_ORDER) { const d = UNITS[t]; if (d.wall && !defense) continue; legend.append(el('span', null, `${d.name} (${d.cost})`), el('span', null, d.desc)); }
       box.append(legend);
     });
   }
@@ -446,7 +508,7 @@ export function createUI(root, h) {
   }
 
   function setIdle() {
-    credits.textContent = ''; status.textContent = ''; capEl.classList.add('bt-hidden');
+    credits.textContent = ''; status.textContent = ''; capEl.classList.add('bt-hidden'); tally.classList.add('bt-hidden'); setCastle(null);
     speedBtn.classList.add('bt-hidden'); skipBtn.classList.add('bt-hidden');
     bottom.style.visibility = 'hidden'; placeZoom();
   }

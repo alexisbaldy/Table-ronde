@@ -59,8 +59,9 @@ export const NODES = [
   N('c6', 'cmd', 'c3', 3, 'État-major', { cap: 7 }, '+7 soldats par bataille.', -1),
   N('c7', 'cmd', 'c3', 3, 'Discipline', { all: { hp: 8 } }, 'Toutes les troupes : +8 % de points de vie.', 1),
   N('c8', 'cmd', 'c6', 4, 'Grand connétable', { cap: 8 }, '+8 soldats par bataille.'),
+  N('ry', 'cmd', 'c8', 3, 'Le Roi', { unlock: 'roi' }, 'Débloque le roi (95 crédits, un seul par armée) et son médecin royal. Au début du combat, il fait d’une de vos troupes un héros (vie, dégâts et cadence ×3) ; s’il meurt, le héros se déchaîne (dégâts et cadence ×9) mais perd la moitié de sa vie.'),
   N('c9', 'cmd', 'c4', 4, 'Cri de guerre', { all: { dmg: 7 } }, 'Toutes les troupes : +7 % de dégâts.'),
-  N('o1', 'cmd', 'c5', 2, 'Ordre : tenir la position', { order: 1 }, 'Avant le combat, touchez une de vos troupes pour lui ordonner de ne pas bouger pendant 10 ou 20 secondes (elle tire ou frappe quand même ce qui passe à portée).'),
+  N('o1', 'cmd', 'c5', 2, 'Ordre : tenir la position', { order: 1 }, 'Avant le combat, touchez une de vos troupes pour lui ordonner de ne pas bouger pendant 1 seconde à 1 minute, au choix avec un curseur (elle tire ou frappe quand même ce qui passe à portée).'),
   N('o2', 'cmd', 'c7', 3, 'Ordre : manœuvre', { order: 2 }, 'Avant le combat, tracez une flèche depuis une de vos troupes : elle suit ce chemin sans s’arrêter (pour contourner des tours et surprendre les archers), puis se bat normalement.'),
 
   N('f0', 'fantassin', null, 0, 'Fantassins', { unlock: 'fantassin' }, 'Le cœur de l’armée. Disponible dès le début.'),
@@ -84,7 +85,9 @@ export const NODES = [
   N('a2', 'archer', 'a0', 2, 'Arcs longs', { up: { rng: 1000 } }, 'Archers : +1 case de portée.', 1),
   N('a3', 'archer', 'a1', 2, 'Flèche perforante', { up: { pierce: 60 } }, 'La flèche traverse sa cible et touche l’ennemi juste derrière (60 % des dégâts).', -1),
   N('a4', 'archer', 'a3', 3, 'Flèches enflammées', { up: { burn: 3 } }, 'Les ennemis touchés brûlent : 3 points de vie par seconde pendant 4 s.'),
-  N('a5', 'archer', 'a2', 3, 'Tir rapide', { up: { cd: 20 } }, 'Archers : tirent 20 % plus souvent.'),
+  N('a5', 'archer', 'a2', 3, 'Tir rapide', { up: { cd: 20 } }, 'Archers : tirent 20 % plus souvent.', -1),
+  N('a6', 'archer', 'a2', 2, 'Œil de faucon', { up: { acc: 10 } }, 'Archers : ratent moins (20 % de flèches ratées au lieu de 30 %).', 1),
+  N('a7', 'archer', 'a6', 3, 'Maîtres archers', { up: { acc: 10 } }, 'Archers : ratent encore moins (10 % de flèches ratées).'),
 
   N('r0', 'arbaletrier', null, 2, 'Arbalétriers', { unlock: 'arbaletrier' }, 'Débloque l’arbalétrier : ses carreaux percent les armures.'),
   N('r1', 'arbaletrier', 'r0', 2, 'Carreaux lourds', { up: { stun: 20 } }, 'Chaque carreau étourdit sa cible pendant 1 s.', -1),
@@ -111,10 +114,11 @@ export const NODES = [
   N('t2', 'catapulte', 't1', 3, 'Feu grégeois', { up: { burn: 4 } }, 'Les pierres enflamment la zone : 4 points de vie par seconde pendant 4 s.'),
   N('t3', 'catapulte', 't0', 1, 'Charpentiers', { up: { hp: 30 } }, 'Catapultes : +30 % de points de vie.', 1),
 
-  N('w0', 'tour', null, 2, 'Tours', { unlock: 'tour' }, 'Débloque la tour : immobile, très puissante, longue recharge.'),
+  N('w0', 'tour', null, 2, 'Tours', { unlock: 'tour' }, 'Débloque la tour : immobile et très solide, un archer tire depuis son sommet.'),
   N('w1', 'tour', 'w0', 2, 'Mâchicoulis', { up: { rng: 1000 } }, 'Tours : +1 case de portée.', -1),
   N('w2', 'tour', 'w0', 2, 'Garnison', { up: { regen: 5 } }, 'Les tours se réparent : 5 points de vie par seconde.', 1),
-  N('w3', 'tour', 'w1', 3, 'Balistes', { up: { cd: 30 } }, 'Tours : rechargent 30 % plus vite.'),
+  N('w3', 'tour', 'w1', 3, 'Carquois garnis', { up: { cd: 30 } }, 'L’archer de la tour tire 30 % plus souvent.'),
+  N('w4', 'tour', 'w2', 2, 'Archer d’élite', { up: { acc: 15 } }, 'L’archer de la tour rate moins (15 % de flèches ratées au lieu de 30 %).'),
 ];
 const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
 const FREE = NODES.filter(n => n.cost === 0).map(n => n.id);   // déjà acquis au départ

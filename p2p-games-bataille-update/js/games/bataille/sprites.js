@@ -67,6 +67,20 @@ function arm(g, col, x1, y1, x2, y2) {
 // ---------- Troupes ----------
 
 const DRAW = {
+  goku(g, col, colD) {
+    // Moine guerrier : tunique sans manches aux couleurs du camp, large ceinture, bandes aux poignets, cheveux noirs dressés.
+    legs(g, colD);
+    rr(g, 46, 56, 36, 34, 9); g.fillStyle = col; g.fill(); outline(g);
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(58, 57); g.lineTo(64, 72); g.lineTo(70, 57); g.closePath(); g.fill();
+    g.fillStyle = C.dark; g.fillRect(46, 78, 36, 6); fillPath(g, C.dark, [76, 82, 86, 96, 80, 97, 72, 84]);
+    line(g, C.skin, 8, 50, 62, 40, 76); line(g, C.skin, 8, 78, 62, 92, 70);
+    circle(g, colD, 40, 78, 5); circle(g, colD, 93, 71, 5);
+    head(g);
+    g.fillStyle = '#16120e';
+    g.beginPath(); g.moveTo(50, 46); g.lineTo(44, 30); g.lineTo(54, 36); g.lineTo(52, 20); g.lineTo(61, 31); g.lineTo(64, 15);
+    g.lineTo(69, 30); g.lineTo(79, 21); g.lineTo(75, 35); g.lineTo(85, 33); g.lineTo(77, 44); g.lineTo(72, 38); g.lineTo(58, 37); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.moveTo(56, 34); g.lineTo(62, 22); g.lineTo(63, 33); g.closePath(); g.fill();
+  },
   fantassin(g, col, colD) {
     circle(g, colD, 46, 72, 12); g.beginPath(); g.arc(46, 72, 12, 0, Math.PI * 2); outline(g); circle(g, C.steelD, 46, 72, 4);
     legs(g); torso(g, col, colD); head(g); helmetNasal(g);
@@ -132,6 +146,67 @@ const DRAW = {
     g.fillStyle = '#2fae4a'; g.fillRect(88, 18, 4, 16); g.fillRect(82, 24, 16, 4);
     arm(g, C.robe, 72, 64, 87, 70);
   },
+  roi(g, col, colD) {
+    // Cape (couleur du camp, foncée) derrière, longue robe bordée d'hermine, couronne d'or et épée.
+    g.fillStyle = colD; g.beginPath(); g.moveTo(48, 56); g.lineTo(80, 56); g.lineTo(90, 110); g.lineTo(36, 110); g.closePath(); g.fill(); outline(g);
+    legs(g, C.cloth);
+    g.fillStyle = col; g.beginPath(); g.moveTo(49, 58); g.lineTo(79, 58); g.lineTo(84, 104); g.lineTo(44, 104); g.closePath(); g.fill(); outline(g);
+    g.fillStyle = '#f6f2ea'; g.fillRect(44, 98, 40, 7); g.fillRect(60, 58, 8, 44);
+    g.fillStyle = C.dark; for (const [x, y] of [[49, 101], [57, 101], [65, 101], [73, 101], [81, 101], [64, 66], [64, 78], [64, 90]]) g.fillRect(x - 1, y - 1, 2, 3);
+    g.fillStyle = '#f6f2ea'; rr(g, 46, 54, 36, 9, 4); g.fill(); outline(g);
+    g.fillStyle = C.gold; g.fillRect(48, 80, 32, 4);
+    head(g);
+    g.fillStyle = '#8a5a2b'; g.beginPath(); g.arc(64, 52, 9, 0.1, Math.PI - 0.1); g.fill();   // barbe
+    g.fillStyle = C.gold; g.beginPath(); g.moveTo(52, 38); g.lineTo(52, 26); g.lineTo(57, 32); g.lineTo(60, 22); g.lineTo(64, 30); g.lineTo(68, 22); g.lineTo(71, 32); g.lineTo(76, 26); g.lineTo(76, 38); g.closePath(); g.fill(); outline(g);
+    circle(g, '#d23b3b', 64, 34, 2.2); circle(g, '#3b7bd2', 56, 35, 1.6); circle(g, '#3b7bd2', 72, 35, 1.6);
+    line(g, C.steelK, 6, 84, 74, 104, 34); line(g, C.steel, 4, 84, 74, 104, 34); line(g, C.gold, 5, 79, 77, 89, 71);
+    arm(g, col, 74, 62, 84, 72);
+  },
+  medecin(g, col, colD) {
+    // Médecin royal : robe blanche à bandes d'or, coiffe à la couleur du camp, bâton à croix dorée.
+    g.fillStyle = C.robe; g.beginPath(); g.moveTo(50, 58); g.lineTo(78, 58); g.lineTo(84, 110); g.lineTo(44, 110); g.closePath(); g.fill(); outline(g);
+    g.fillStyle = C.gold; g.fillRect(46, 100, 36, 6); g.fillRect(60, 58, 8, 44);
+    hood(g, col);
+    line(g, C.woodD, 5, 86, 110, 90, 30); line(g, C.gold, 3, 86, 110, 90, 30);
+    const glow = g.createRadialGradient(90, 26, 1, 90, 26, 14); glow.addColorStop(0, 'rgba(255,240,170,0.95)'); glow.addColorStop(1, 'rgba(255,220,120,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(90, 26, 14, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#c8961e'; g.fillRect(88, 18, 4, 16); g.fillRect(82, 24, 16, 4);
+    arm(g, C.robe, 72, 64, 87, 70);
+  },
+  // Murs (défense du royaume) : ils remplissent toute la case pour se raccorder à leurs voisins.
+  barricade(g, col, colD) {
+    for (const [x0, x1] of [[6, 46], [46, 6], [44, 84], [84, 44], [82, 122], [122, 82]]) {
+      line(g, 'rgba(20,16,12,0.55)', 9, x0, 110, x1, 64); line(g, C.wood, 6, x0, 110, x1, 64);
+      fillPath(g, '#e8dcc0', [x1 - 3, 66, x1, 58, x1 + 3, 66]);
+    }
+    rr(g, 0, 84, 128, 11, 5); g.fillStyle = C.woodD; g.fill(); outline(g);
+    g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(2, 86, 124, 3);
+    g.fillStyle = col; g.fillRect(58, 80, 12, 8);
+  },
+  palissade(g, col, colD) {
+    for (let x = 0; x < 128; x += 16) {
+      const top = 34 + ((x * 7) % 9);
+      g.fillStyle = x % 32 ? C.wood : shade(C.wood, -0.12);
+      g.beginPath(); g.moveTo(x + 1, 112); g.lineTo(x + 1, top + 8); g.lineTo(x + 8, top); g.lineTo(x + 15, top + 8); g.lineTo(x + 15, 112); g.closePath(); g.fill(); outline(g);
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 3, top + 10, 3, 98 - top);
+    }
+    rr(g, 0, 58, 128, 8, 3); g.fillStyle = C.woodD; g.fill(); outline(g);
+    rr(g, 0, 90, 128, 8, 3); g.fillStyle = C.woodD; g.fill(); outline(g);
+    g.fillStyle = col; g.fillRect(56, 66, 16, 24); g.fillStyle = colD; g.fillRect(56, 84, 16, 6);
+  },
+  muraille(g, col, colD) {
+    g.fillStyle = C.stone; g.fillRect(0, 40, 128, 72); g.strokeStyle = 'rgba(20,16,12,0.6)'; g.lineWidth = 2; g.strokeRect(0, 40, 128, 72);
+    g.fillStyle = C.stoneD; g.fillRect(0, 96, 128, 16);
+    g.strokeStyle = 'rgba(60,55,48,0.5)'; g.lineWidth = 1.5;
+    for (let y = 52, r = 0; y < 112; y += 12, r++) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke();
+      for (let x = (r % 2) * 12; x < 128; x += 24) { g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x, y); g.stroke(); }
+    }
+    g.fillStyle = C.stone;
+    for (let x = 2; x < 128; x += 26) { g.fillRect(x, 24, 16, 18); g.strokeStyle = 'rgba(20,16,12,0.6)'; g.lineWidth = 2; g.strokeRect(x, 24, 16, 18); }
+    g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(2, 42, 124, 4);
+    g.fillStyle = col; g.fillRect(58, 62, 12, 18); g.fillStyle = colD; g.fillRect(58, 76, 12, 4);
+  },
   catapulte(g, col, colD) {
     rr(g, 26, 84, 78, 12, 3); g.fillStyle = C.wood; g.fill(); outline(g);
     fillPath(g, C.woodD, [44, 86, 60, 46, 66, 46, 58, 86]);
@@ -159,7 +234,7 @@ const DRAW = {
     g.fillStyle = '#1c1a18'; rr(g, 58, 64, 10, 22, 5); g.fill();
     g.beginPath(); g.moveTo(52, 150); g.lineTo(52, 128); g.arc(64, 128, 12, Math.PI, 0); g.lineTo(76, 150); g.closePath(); g.fillStyle = C.woodD; g.fill();
     g.fillStyle = col; g.beginPath(); g.moveTo(36, 92); g.lineTo(52, 92); g.lineTo(52, 120); g.lineTo(44, 113); g.lineTo(36, 120); g.closePath(); g.fill(); outline(g);
-    line(g, C.woodD, 3, 64, 30, 64, 4); fillPath(g, col, [64, 4, 88, 10, 64, 17]);
+    // (plus de drapeau : un archer se tient au sommet, voir sprite())
   },
 };
 
@@ -188,16 +263,81 @@ function rider(g, col, colD, armored, plume) {
   }
 }
 
+// Le château (défense du royaume) : donjon, deux tours, courtine crénelée, porte, bannières aux couleurs du camp,
+// et trois archers sur les remparts. Image de CW × CH, pieds (bas de la muraille) à CH − 14.
+const CW = 330, CH = 330;
+function drawCastle(g, col, colD) {
+  const base = CH - 14, wall = (x, y, w, h, light) => {
+    g.fillStyle = light ? C.stone : C.stoneD; g.fillRect(x, y, w, h);
+    g.strokeStyle = 'rgba(20,16,12,0.6)'; g.lineWidth = 2.5; g.strokeRect(x, y, w, h);
+    g.strokeStyle = 'rgba(60,55,48,0.45)'; g.lineWidth = 1.5;
+    for (let yy = y + 14, r = 0; yy < y + h; yy += 14, r++) {
+      g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy); g.stroke();
+      for (let xx = x + (r % 2) * 12; xx < x + w; xx += 24) { g.beginPath(); g.moveTo(xx, yy - 14); g.lineTo(xx, yy); g.stroke(); }
+    }
+  };
+  const merlons = (x, y, w) => { g.fillStyle = C.stone; for (let xx = x; xx < x + w - 6; xx += 18) { g.fillRect(xx, y - 14, 12, 14); g.strokeStyle = 'rgba(20,16,12,0.6)'; g.lineWidth = 2; g.strokeRect(xx, y - 14, 12, 14); } };
+  // donjon (derrière)
+  wall(110, 40, 110, base - 150, true); merlons(110, 40, 110);
+  g.fillStyle = '#1c1a18'; rr(g, 156, 70, 18, 34, 9); g.fill();
+  // drapeau du donjon
+  line(g, C.woodD, 4, 165, 26, 165, -2); fillPath(g, col, [167, 0, 205, 8, 167, 18]);
+  // courtine
+  wall(40, base - 120, 250, 120, true); merlons(40, base - 120, 250);
+  g.fillStyle = C.stoneD; g.fillRect(40, base - 22, 250, 22);
+  // tours latérales
+  for (const x of [14, 256]) {
+    wall(x, base - 168, 60, 168, x < 100); merlons(x, base - 168, 60);
+    g.fillStyle = '#1c1a18'; rr(g, x + 24, base - 140, 12, 26, 6); g.fill();
+    g.fillStyle = colD; g.beginPath(); g.moveTo(x - 4, base - 182); g.lineTo(x + 30, base - 236); g.lineTo(x + 64, base - 182); g.closePath(); g.fill(); outline(g);
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(x + 4, base - 184); g.lineTo(x + 30, base - 228); g.lineTo(x + 24, base - 184); g.closePath(); g.fill();
+  }
+  // porte et herse
+  g.beginPath(); g.moveTo(140, base); g.lineTo(140, base - 52); g.arc(165, base - 52, 25, Math.PI, 0); g.lineTo(190, base); g.closePath();
+  g.fillStyle = '#2a1c10'; g.fill(); g.strokeStyle = 'rgba(20,16,12,0.7)'; g.lineWidth = 3; g.stroke();
+  g.strokeStyle = '#4b4238'; g.lineWidth = 3;
+  for (let x = 146; x <= 184; x += 9) { g.beginPath(); g.moveTo(x, base - 70); g.lineTo(x, base); g.stroke(); }
+  for (let y = base - 60; y < base; y += 12) { g.beginPath(); g.moveTo(141, y); g.lineTo(189, y); g.stroke(); }
+  // bannières
+  for (const x of [80, 236]) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(x, base - 100); g.lineTo(x + 26, base - 100); g.lineTo(x + 26, base - 52); g.lineTo(x + 13, base - 62); g.lineTo(x, base - 52); g.closePath(); g.fill(); outline(g);
+    g.fillStyle = C.gold; circle(g, C.gold, x + 13, base - 82, 5);
+  }
+}
+
 // Crée (ou retrouve) l'image d'une troupe pour une couleur donnée.
 const cache = new Map();
 export function sprite(type, color) {
   const key = type + color;
   let c = cache.get(key);
   if (c) return c;
-  const w = SPR, h = type === 'tour' ? 160 : SPR;
+  const w = type === 'chateau' ? CW : SPR, h = type === 'tour' ? TOWER_H : type === 'chateau' ? CH : SPR;
   const mk = () => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k; };
   const base = mk();
-  DRAW[type](base.getContext('2d'), color, shade(color, -0.3));
+  if (type === 'tour') {
+    // La tour, et un archer posté au sommet, derrière les créneaux (il tombe avec elle).
+    const bg = base.getContext('2d');
+    const arch = document.createElement('canvas'); arch.width = arch.height = SPR;
+    DRAW.archer(arch.getContext('2d'), color, shade(color, -0.3));
+    bg.save(); bg.translate(0, TOWER_H - 160); DRAW.tour(bg, color, shade(color, -0.3)); bg.restore();
+    const k = 0.62, top = TOWER_H - 160 + 44;               // pieds de l'archer sur le chemin de ronde
+    bg.drawImage(arch, 64 - SPR * k / 2 + 2, top - FEET * k, SPR * k, SPR * k);
+    // créneaux redessinés devant ses jambes
+    bg.save(); bg.translate(0, TOWER_H - 160);
+    bg.fillStyle = C.stone; for (let x = 26; x < 100; x += 16) { bg.fillRect(x, 34, 11, 12); bg.strokeStyle = 'rgba(20,16,12,0.6)'; bg.lineWidth = 2; bg.strokeRect(x, 34, 11, 12); }
+    bg.fillStyle = C.stoneD; bg.fillRect(24, 42, 80, 8);
+    bg.restore();
+  } else if (type === 'chateau') {
+    const bg = base.getContext('2d');
+    drawCastle(bg, color, shade(color, -0.3));
+    // trois archers sur la courtine, derrière les créneaux
+    const arch = document.createElement('canvas'); arch.width = arch.height = SPR;
+    DRAW.archer(arch.getContext('2d'), color, shade(color, -0.3));
+    const k = 0.62, top = CH - 14 - 120;
+    for (const x of [92, 165, 238]) bg.drawImage(arch, x - SPR * k / 2, top - FEET * k + 4, SPR * k, SPR * k);
+    bg.fillStyle = C.stone;
+    for (let xx = 40; xx < 284; xx += 18) { bg.fillRect(xx, top - 8, 12, 8); }
+  } else DRAW[type](base.getContext('2d'), color, shade(color, -0.3));
   // Finition : contour sombre autour de la silhouette (lisible sur l'herbe), modelé de lumière (haut-gauche)
   // et reflet sur le bord éclairé.
   const sil = mk(), sg = sil.getContext('2d');
@@ -216,7 +356,8 @@ export function sprite(type, color) {
   cache.set(key, c);
   return c;
 }
-export const spriteFeet = type => (type === 'tour' ? 150 : FEET);
+const TOWER_H = 196;
+export const spriteFeet = type => (type === 'tour' ? TOWER_H - 10 : type === 'chateau' ? CH - 14 : FEET);
 
 // ---------- Portraits des personnages de la campagne : bustes peints, façon tableau (360 × 440) ----------
 // Tout est dessiné par le programme (dégradés, ombres douces, mèches, reflets) : aucune image n'est téléchargée.

@@ -270,7 +270,7 @@ export function createTerrain() {
     for (let i = 0; i < n; i++) {
       const w = T * (0.45 + hash(x, y, 60 + i) * 0.3), hgt = T * (0.45 + hash(x, y, 70 + i) * 0.45);
       const bx = X + T * (0.08 + hash(x, y, 80 + i) * 0.45), by = Y + TK * (0.55 + i * 0.2);
-      t.fillStyle = 'rgba(0,0,0,0.25)'; t.beginPath(); t.ellipse(bx + w / 2, by, w * 0.62, T * 0.1, 0, 0, Math.PI * 2); t.fill();
+      t.fillStyle = 'rgba(0,0,0,0.2)'; t.beginPath(); t.ellipse(bx + w / 2, by, w * 0.52, T * 0.06, 0, 0, Math.PI * 2); t.fill();
       const pts = [[0, 0], [0.12, -0.75], [0.42, -1], [0.78, -0.82], [1, -0.3], [0.96, 0]];
       t.beginPath(); pts.forEach(([a, b], j) => (j ? t.lineTo : t.moveTo).call(t, bx + a * w, by + b * hgt)); t.closePath();
       const gr = t.createLinearGradient(bx, by - hgt, bx + w, by);
@@ -289,7 +289,7 @@ export function createTerrain() {
 
   function drawTree(t, x, y, r, tx, ty, i, lod) {
     const P = pal.tree, burnt = map.theme === 'cendre' && hash(tx, ty, 120 + i) < 0.35;
-    t.fillStyle = 'rgba(0,0,0,0.28)'; t.beginPath(); t.ellipse(x + r * 0.25, y, r * 0.95, r * 0.32, 0, 0, Math.PI * 2); t.fill();
+    t.fillStyle = 'rgba(0,0,0,0.2)'; t.beginPath(); t.ellipse(x, y, r * 0.5, r * 0.18, 0, 0, Math.PI * 2); t.fill();   // (l'ombre portée suit le soleil : render.js)
     if (burnt) {                 // arbre mort, calciné
       t.strokeStyle = '#2e2620'; t.lineCap = 'round';
       t.lineWidth = r * 0.2; t.beginPath(); t.moveTo(x, y); t.lineTo(x, y - r * 2); t.stroke();
@@ -337,7 +337,7 @@ export function createTerrain() {
       t.fillStyle = fill; t.fill(); if (stroke && lod) { t.strokeStyle = 'rgba(30,20,10,0.75)'; t.lineWidth = ol; t.stroke(); }
     };
     const rect = (x0, y0, w, h, fill) => poly([[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]], fill);
-    const shadowE = (w) => { t.fillStyle = 'rgba(0,0,0,0.28)'; t.beginPath(); t.ellipse(cx + T * 0.08, base + T * 0.02, w, T * 0.13, 0, 0, Math.PI * 2); t.fill(); };
+    const shadowE = (w) => { t.fillStyle = 'rgba(0,0,0,0.18)'; t.beginPath(); t.ellipse(cx, base + T * 0.01, w * 0.9, T * 0.06, 0, 0, Math.PI * 2); t.fill(); };
     const win = (x0, y0, w, h, lit) => { t.fillStyle = lit ? '#f3cf6a' : '#2a2018'; t.fillRect(x0, y0, w, h); };
     const banner = (px, py, col) => {
       t.fillStyle = '#3a2a1a'; t.fillRect(px - T * 0.015, py - T * 0.5, T * 0.03, T * 0.5);
@@ -616,7 +616,33 @@ export function createTerrain() {
     return [Math.floor(i * C / Cb), Math.floor(j * C / Cb)];
   }
 
-  return { setMap, draw, totalRows, get busy() { return false; } };
+  // Ce qui projette une ombre au soleil (arbres, rochers, bâtiments), rangé par ligne de cases : [x, y, rayon, hauteur]
+  // en cases. Mêmes positions que les dessins (finesse maximale).
+  const BUILD_H = { 1: 1.0, 2: 0.6, 3: 1.6, 4: 1.5, 5: 1.8, 6: 1.3, 7: 0.5, 8: 0.8, 9: 0.6, 10: 0.8 };
+  let shadowRows = null;
+  function casters() {
+    if (shadowRows) return shadowRows;
+    shadowRows = [];
+    for (let y = 0; y < MH; y++) {
+      const row = [];
+      for (let x = 0; x < MW; x++) {
+        const k = KD(x, y);
+        if (k === T_ROCK) {
+          const d = DC(x, y);
+          if (d) row.push([x + 0.5, y + 0.78, d === 3 || d === 5 ? 0.28 : 0.42, BUILD_H[d] || 1]);
+          else row.push([x + 0.45, y + 0.72, 0.36, 0.5 + hash(x, y, 70) * 0.3]);
+        } else if (k === T_FOREST) {
+          for (let i = 0; i < 3; i++) {
+            const r = 0.3 + hash(x, y, 50 + i) * 0.1;
+            row.push([x + 0.2 + hash(x, y, 40 + i) * 0.6, y + 0.3 + i * 0.25, r * 0.8, r * 2.3]);
+          }
+        }
+      }
+      shadowRows.push(row);
+    }
+    return shadowRows;
+  }
+  return { setMap: m => { shadowRows = null; setMap(m); }, casters, draw, totalRows, get busy() { return false; } };
 }
 
 // Mélange de deux couleurs #rrggbb (k = part de la seconde).

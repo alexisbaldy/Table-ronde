@@ -9,10 +9,11 @@ import {
   newProgress, levelOpen, nextLevel, finished, effects, battleBudget, foeBudget, nodeState, buy, resetTree, starText, nodeById,
 } from './campaign.js';
 
-const EFF_ICON = { hp: '❤', dmg: '⚔', rng: '🎯', cd: '⏱', spd: '👟', red: '🛡', rred: '🛡', form: '🛡', regen: '✚', pierce: '➶',
+const EFF_ICON = { acc: '👁', hp: '❤', dmg: '⚔', rng: '🎯', cd: '⏱', spd: '👟', red: '🛡', rred: '🛡', form: '🛡', regen: '✚', pierce: '➶',
   burn: '🔥', stun: '💫', thorns: '✶', taunt: '📣', gheal: '✚', aura: '✨', csplash: '💥', cstun: '💫' };
 function nodeIcon(n) {
   const f = n.eff;
+  if (f.order) return f.order === 1 ? '⏸' : '➶';
   if (f.cap) return '👥';
   if (f.gold) return '💰';
   if (f.all) return f.all.dmg ? '⚑' : '♥';
